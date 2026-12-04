@@ -1,0 +1,127 @@
+// Star-system generation. Each system is fully determined by its seed: the
+// star, three planets (one of them the visual anchor), five anomalies worth
+// scanning, asteroid belts and a jump gate that opens once the system is
+// mapped. Layouts keep the anchor planet near the spawn so the opening shot
+// is always dense with wonder, never empty black.
+
+import { SYSTEMS, WORLD_W, WORLD_H, ANOMALY_DEFS } from './config.js';
+import { makeRng, range, pick, shuffle, clamp } from './random.js';
+
+export function buildSystem(index, seed) {
+  const def = SYSTEMS[index % SYSTEMS.length];
+  const rng = makeRng(seed * 7919 + index * 104729 + 13);
+  const cx = WORLD_W / 2, cy = WORLD_H / 2;
+
+  // The star sits off-centre so the map has a bright corner and a dark one.
+  const star = { x: cx + range(rng, -900, -500), y: cy + range(rng, -700, -300), r: 150 };
+
+  // Planets: the anchor (first in the palette list) is placed near the
+  // spawn corridor; the others spread out across the map.
+  const planets = def.planets.map((p, i) => {
+    let x, y;
+    if (i === 0) { x = cx + range(rng, 500, 900); y = cy + range(rng, -350, 250); }
+    else if (i === 1) { x = cx + range(rng, -2200, -1400); y = cy + range(rng, 900, 1600); }
+    else { x = cx + range(rng, 1300, 2100); y = cy + range(rng, 1100, 1800); }
+    return {
+      ...p, x, y,
+      rotSpeed: range(rng, -0.02, 0.02),
+      // Gravity strength scales with radius; the anchor pulls hardest.
+      gravity: p.r * (p.kind === 'hole' ? 2.6 : 1.15),
+      moons: p.kind === 'gas' ? 2 : (rng() < 0.5 ? 1 : 0),
+      moonAngle: range(rng, 0, Math.PI * 2),
+      moonDist: p.r + range(rng, 90, 160),
+      seed: Math.floor(rng() * 1e9),
+    };
+  });
+
+  // Anomalies: one of each kind, scattered but always within reach of the
+  // anchor planet so the player meets something within the first minute.
+  const kinds = shuffle(rng, def.anomalies);
+  const anomalies = kinds.map((kind, i) => {
+    const a = ANOMALY_DEFS[kind];
+    let x, y;
+    if (i === 0) { // first anomaly hugs the anchor planet's ring
+      const p0 = planets[0];
+      const ang = range(rng, -0.6, 0.9);
+      x = p0.x + Math.cos(ang) * (p0.r + 420);
+      y = p0.y + Math.sin(ang) * (p0.r + 420);
+    } else {
+      x = clamp(cx + range(rng, -2600, 2600), 300, WORLD_W - 300);
+      y = clamp(cy + range(rng, -2400, 2400), 300, WORLD_H - 300);
+    }
+    // Some anomalies drift on a slow orbit around a planet. The orbit is
+    // derived from the placed position, so nothing teleports on frame one.
+    let orbit = null;
+    if (rng() < 0.4) {
+      const host = planets[i % planets.length];
+      orbit = {
+        cx: host.x, cy: host.y, r: Math.hypot(x - host.x, y - host.y),
+        speed: range(rng, 0.02, 0.05) * (rng() < 0.5 ? 1 : -1),
+        angle: Math.atan2(y - host.y, x - host.x),
+      };
+    }
+    return {
+      id: i, kind, label: a.label, color: a.color, glyph: a.glyph, note: a.note,
+      x, y, r: kind === 'monolith' ? 26 : 34,
+      progress: 0, done: false, pulse: range(rng, 0, Math.PI * 2),
+      orbit,
+    };
+  });
+
+  // Asteroid belts: two arcs of drifting rock, hazards and scenery at once.
+  const asteroids = [];
+  for (let b = 0; b < 2; b++) {
+    const bx = cx + (b === 0 ? -1500 : 1500) + range(rng, -400, 400);
+    const by = cy + (b === 0 ? 1300 : -1400) + range(rng, -300, 300);
+    const n = 26;
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + range(rng, -0.1, 0.1);
+      const rad = range(rng, 320, 620);
+      asteroids.push({
+        x: bx + Math.cos(ang) * rad, y: by + Math.sin(ang) * rad * 0.55,
+        r: range(rng, 10, 30), rot: range(rng, 0, Math.PI * 2),
+        spin: range(rng, -0.4, 0.4), drift: range(rng, 2, 9),
+        shade: range(rng, 0.55, 1),
+      });
+    }
+  }
+
+  // Jump gate: far corner, dormant until the system is mapped.
+  const gate = {
+    x: WORLD_W - 700, y: WORLD_H - 700, r: 90,
+    open: false, charge: 0,
+  };
+
+  // Background stars: three parallax layers, fixed per system.
+  const stars = [];
+  for (let layer = 0; layer < 3; layer++) {
+    const n = [170, 110, 55][layer];
+    for (let i = 0; i < n; i++) {
+      stars.push({
+        x: rng() * WORLD_W, y: rng() * WORLD_H,
+        r: range(rng, 0.6, 1.6 + layer * 0.7),
+        tw: range(rng, 0, Math.PI * 2),
+        layer,
+        warm: rng() < 0.22,
+      });
+    }
+  }
+
+  // Nebula blobs: big soft colour washes, fixed per system.
+  const nebulae = [];
+  for (let i = 0; i < 9; i++) {
+    nebulae.push({
+      x: rng() * WORLD_W, y: rng() * WORLD_H,
+      r: range(rng, 500, 1300),
+      color: pick(rng, def.nebula),
+      alpha: range(rng, 0.05, 0.13),
+    });
+  }
+
+  return {
+    index, def, seed, star, planets, anomalies, asteroids, gate, stars, nebulae,
+    // Spawn: just left of the anchor planet, facing it, so the first frame
+    // already shows the giant, its ring and the first anomaly.
+    spawn: { x: planets[0].x - planets[0].r - 620, y: planets[0].y + 60, angle: 0 },
+  };
+}
