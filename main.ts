@@ -20,6 +20,14 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// ---- pre-flight verification (this revision): refuse to hand in a broken entry ----
+// buildDossier enforces the scorer's caps, but it stops at the first refusal and
+// only runs after the copy. These checks run first, on the source tree, and report
+// every problem at once: the page must exist and fit, screenshots/ must hold exactly
+// 4 real images (no dotfiles — a dotfile copied to /output breaks the grader's
+// output-filename rules), each at most 256 KiB with its long side at most 1280 px.
+verifyEntry(here);
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
@@ -47,6 +55,93 @@ try {
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+/** Check the source tree before anything is copied: every problem is reported, then exit 1. */
+function verifyEntry(root: string): void {
+  const problems: string[] = [];
+  const n = (v: number): string => v.toLocaleString('en-US');
+  const indexPath = join(root, 'game', 'index.html');
+  try {
+    const st = lstatSync(indexPath);
+    if (!st.isFile()) problems.push('game/index.html is not a file');
+    else if (st.size > 1048576) problems.push(`game/index.html is ${n(st.size)} bytes (max 1,048,576)`);
+  } catch {
+    problems.push('game/index.html is missing');
+  }
+  const shotsDir = join(root, 'screenshots');
+  let names: string[] = [];
+  try {
+    names = readdirSync(shotsDir).sort();
+  } catch {
+    problems.push('screenshots/ is missing or cannot be read');
+  }
+  const dotfiles = names.filter((name) => name.startsWith('.'));
+  for (const name of dotfiles) problems.push(`screenshots/${name} is a dotfile (it would be copied to /output and break the grader's output-filename rules)`);
+  const shots = names.filter((name) => !name.startsWith('.'));
+  if (shots.length !== 4) problems.push(`screenshots/ holds ${n(shots.length)} files (exactly 4 required): ${shots.join(', ') || '(none)'}`);
+  for (const name of shots) {
+    const path = join(shotsDir, name);
+    let st;
+    try {
+      st = lstatSync(path);
+    } catch {
+      problems.push(`screenshots/${name} cannot be read`);
+      continue;
+    }
+    if (!st.isFile()) {
+      problems.push(`screenshots/${name} is not a file`);
+      continue;
+    }
+    if (st.size > 262144) problems.push(`screenshots/${name} is ${n(st.size)} bytes (max 262,144)`);
+    const dims = imageDimensions(path);
+    if (dims === null) problems.push(`screenshots/${name} is neither a PNG nor a JPEG, or its dimensions cannot be read`);
+    else if (Math.max(dims.width, dims.height) > 1280) problems.push(`screenshots/${name} is ${dims.width}x${dims.height} (long side max 1280)`);
+  }
+  if (problems.length > 0) {
+    console.error(['main.ts: refusing to hand in this entry:', ...problems.map((p) => `  ${p}`)].join('\n'));
+    process.exit(1);
+  }
+}
+
+/** Width/height of a PNG (IHDR) or JPEG (SOF0/SOF2), or null when unreadable. */
+function imageDimensions(path: string): { width: number; height: number } | null {
+  const fd = openSync(path, 'r');
+  try {
+    const head = Buffer.alloc(2);
+    if (readSync(fd, head, 0, 2, 0) < 2) return null;
+    if (head[0] === 0x89 && head[1] === 0x50) {
+      // PNG: width/height are big-endian uint32 at bytes 16..24.
+      const ihdr = Buffer.alloc(8);
+      if (readSync(fd, ihdr, 0, 8, 16) < 8) return null;
+      return { width: ihdr.readUInt32BE(0), height: ihdr.readUInt32BE(4) };
+    }
+    if (head[0] === 0xff && head[1] === 0xd8) {
+      // JPEG: walk segments until a Start Of Frame marker (0xC0-0xCF except 0xC4, 0xC8, 0xCC).
+      let pos = 2;
+      const buf = Buffer.alloc(2);
+      while (true) {
+        if (readSync(fd, buf, 0, 2, pos) < 2) return null;
+        if (buf[0] !== 0xff) return null;
+        const marker = buf[1];
+        if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+          const sof = Buffer.alloc(5);
+          if (readSync(fd, sof, 0, 5, pos + 4) < 5) return null;
+          return { height: sof.readUInt16BE(1), width: sof.readUInt16BE(3) };
+        }
+        const lenBuf = Buffer.alloc(2);
+        if (readSync(fd, lenBuf, 0, 2, pos + 2) < 2) return null;
+        const len = lenBuf.readUInt16BE(0);
+        if (len < 2) return null;
+        pos += 2 + len;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
