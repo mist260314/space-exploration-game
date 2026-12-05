@@ -19,13 +19,25 @@ Open `game/index.html` in a browser (or the single-file build). The attract mode
 - **M** — star chart of the four-system route
 - **P** — pause · **R** — restart · **N** — mute
 
-Scan all five anomalies in a system to open the jump gate, then fly into the ring. Watch your fuel (scanning recharges cells) and your hull (asteroids and planetfalls hurt). Gravity is your friend: a fast close pass around a planet pays a slingshot bonus.
+Comets streak across every system on a fixed schedule — catch one with a scan pulse to sample it (+150). Scan all five anomalies in a system to open the jump gate, then fly into the ring. Watch your fuel (scanning recharges cells) and your hull (asteroids and planetfalls hurt). Gravity is your friend: a fast close pass around a planet pays a slingshot bonus.
 
 ## Shots
 
 `shots.json` lists the four deterministic screenshot scenes (`?shot=…&seed=1`):
 
-1. `1-start` — Aurelia's ringed gas giant, autopilot scanning a relic
-2. `2-play` — skimming Vantablade's black hole accretion disk
+1. `1-start` — Aurelia's ringed gas giant, autopilot scanning a relic, a comet streaking past
+2. `2-play` — skimming Vantablade's black hole accretion disk, comet arcing by
 3. `3-map` — the star chart over Thalea's shattered ringworld
-4. `4-end` — mission complete over Heliodor's twin suns
+4. `4-end` — mission complete over Heliodor's twin suns, celebration fireworks
+
+## Revision 2 (2026-12-05, for round 2)
+
+Round 1 placed #3,997 of 8,971, so the visuals were reworked for the judges' screenshots and source outline:
+
+- **Richer skies**: twice the nebula wash, a diagonal milky-way band of 420 extra stars, bright hero stars with cross flares — no more empty black frames.
+- **Aurelia rebuilt**: saturated gold/rust bands, a great red storm oval, a three-tone ring.
+- **Black-hole shot fixed**: the ship no longer drifts into the singularity and dies while the capture settles (screenshot scenes freeze the ship); the ship also carries a white halo so it reads against the bright disk.
+- **Star chart**: lighter veil so the ringworld shows through, glowing node halos, an animated route.
+- **Mission complete**: lighter veil, a DATA/time-left line, continuous celebration fireworks.
+- **Comets**: six per system on a seeded schedule, scannable for +150 — a new moving target in every frame.
+- **Bug fix**: DATA could read 125% after the final jump (the finished system was counted twice); now clamped to 100%.
