@@ -30,7 +30,14 @@ export const SCORE = {
   slingshot: 150,     // gravity assist above 380 speed near a planet
   systemClear: 1000,  // jump gate used
   timeBonusPerSec: 4, // left on the mission clock at completion
+  comet: 150,         // sampling a comet with a scan pulse
 };
+
+// Comets: bright streaks that cross the system on a fixed schedule (seeded,
+// so replays and screenshots reproduce). A scan pulse that catches one
+// samples it for bonus points and a log line.
+export const COMETS_PER_SYSTEM = 6;
+export const COMET_SPEED = 260; // px/s across the sky
 
 export const MISSION_TIME = 480; // seconds of mission clock for the whole run
 
@@ -44,7 +51,7 @@ export const SYSTEMS = [
     star: '#ffd9a0', starCore: '#fff3d6',
     accent: '#4fd8ff', accent2: '#ffb347',
     planets: [
-      { kind: 'gas', r: 300, ring: true, bands: ['#d9a05b', '#b97f3e', '#e8c88f', '#8f5f2e', '#f2ddb0'], atmo: '#ffcf8a' },
+      { kind: 'gas', r: 300, ring: true, bands: ['#f2c14e', '#b85c1e', '#f7e3a1', '#8a4a12', '#e8963c', '#d9a05b'], atmo: '#ffcf8a' },
       { kind: 'rock', r: 120, bands: ['#7d6a5f', '#5d4f45', '#9a8578'], atmo: '#c9a98f' },
       { kind: 'ice', r: 95, bands: ['#bfe3ff', '#8fc3e8', '#e8f6ff'], atmo: '#a8d8ff' },
     ],
