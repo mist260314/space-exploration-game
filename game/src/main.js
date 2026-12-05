@@ -39,6 +39,7 @@ export class Game {
     this.pulseCooldown = 0;
     this.attractPulseAt = 2.5;
     this.countdownAt = 0;
+    this.celebrateAt = 0;
     this.statusEl = document.getElementById('status');
     this.lastStatus = '';
     this.camera = { x: 0, y: 0 };
@@ -67,6 +68,8 @@ export class Game {
     this.camera.y = this.ship.y;
     this.pulses = [];
     this.particles = [];
+    this.comets = [];      // active comets (spawned from the system's schedule)
+    this.cometNext = 0;   // index into system.comets
   }
 
   logLine(s) {
@@ -101,12 +104,13 @@ export class Game {
 
   // Autopilot: orbit the anchor planet at a photogenic distance, nose along
   // the path, firing a scan pulse every few seconds. Used by attract mode
-  // and by the start screenshot.
+  // and by the start screenshot. The orbit sits outside the ring so the
+  // whole planet, its ring and the sky around it are in frame.
   autopilot(t) {
     const p = this.system.planets[0];
     const ang = t * 0.11 - 0.6;
-    const tx = p.x + Math.cos(ang) * (p.r + 430);
-    const ty = p.y + Math.sin(ang) * (p.r + 430) * 0.72;
+    const tx = p.x + Math.cos(ang) * (p.r + 620);
+    const ty = p.y + Math.sin(ang) * (p.r + 620) * 0.72;
     const want = Math.atan2(ty - this.ship.y, tx - this.ship.x);
     this.ship.angle = angleLerp(this.ship.angle, want, 1 - Math.pow(0.02, 1 / 60));
     const dx = tx - this.ship.x, dy = ty - this.ship.y;
@@ -155,6 +159,18 @@ export class Game {
       }
     }
 
+    // Comets: spawn from the system's fixed schedule, fly straight across.
+    while (this.cometNext < this.system.comets.length && this.time >= this.system.comets[this.cometNext].at) {
+      const c = this.system.comets[this.cometNext];
+      this.comets.push({ ...c });
+      this.cometNext++;
+    }
+    for (const c of this.comets) {
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+    }
+    this.comets = this.comets.filter((c) => c.x > -400 && c.x < 7600 && c.y > -400 && c.y < 7600);
+
     if (this.mode === 'attract') {
       this.autopilot(this.time);
       // Keep the ship inside the world while the autopilot flies.
@@ -197,7 +213,10 @@ export class Game {
         x: this.camera.x - VIEW_W / 2 + this.input.mouse.x,
         y: this.camera.y - VIEW_H / 2 + this.input.mouse.y,
       };
-      stepShip(this.ship, this.input, this.system, dt, this.time, (e) => this.onEvent(e));
+      // Screenshot scenes freeze the ship: the staged pose (hull, fuel,
+      // position) must survive until the capture, not drift into a
+      // black hole and die while the browser settles.
+      if (!this.shot) stepShip(this.ship, this.input, this.system, dt, this.time, (e) => this.onEvent(e));
       if (this.input.consume(...KEYS.scan)) this.firePulse(false);
       if (this.input.consume(...KEYS.map)) this.mapOpen = !this.mapOpen;
       if (this.input.consume(...KEYS.mute)) this.audio.setMuted(!this.audio.muted);
@@ -222,6 +241,15 @@ export class Game {
     }
     if (this.input.consume(...KEYS.restart) && (this.mode === 'over' || this.mode === 'complete')) {
       this.restart();
+    }
+
+    // Celebration fireworks while the mission-complete panel is up.
+    if (this.mode === 'complete' && this.time > this.celebrateAt) {
+      this.celebrateAt = this.time + 0.7;
+      const colors = ['#ffd95c', '#8affc9', '#4fd8ff', '#ff8ab0', '#c28aff'];
+      const cx = this.ship.x + (Math.random() - 0.5) * 900;
+      const cy = this.ship.y + (Math.random() - 0.5) * 500;
+      this.burst(cx, cy, colors[Math.floor(Math.random() * colors.length)], 22);
     }
 
     // Camera follows the ship smoothly.
@@ -260,6 +288,24 @@ export class Game {
       this.showBanner('SYSTEM MAPPED', 'JUMP GATE OPEN — FLY INTO THE RING', '#8affc9', 2.4);
       this.audio.discover();
     }
+    // Comets: a fresh pulse ring that sweeps over one samples it.
+    for (const c of this.comets) {
+      if (c.sampled) continue;
+      for (const p of this.pulses) {
+        const t = (this.time - p.t) / 0.9;
+        if (t < 0 || t > 1) continue;
+        const r = 20 + t * p.range;
+        const d = Math.hypot(c.x - p.x, c.y - p.y);
+        if (Math.abs(d - r) < 90 || d < 60) {
+          c.sampled = true;
+          this.score += SCORE.comet;
+          this.logLine(`✓ COMET SAMPLED — ice older than the system (+${SCORE.comet})`);
+          this.burst(c.x, c.y, c.color, 18);
+          this.audio.discover();
+          break;
+        }
+      }
+    }
   }
 
   onDiscovered(a) {
@@ -276,7 +322,9 @@ export class Game {
   updateData() {
     const total = SYSTEMS.length * 5;
     const done = this.systemsCleared * 5 + this.system.anomalies.filter((a) => a.done).length;
-    this.data = Math.round((done / total) * 100);
+    // Clamp: after the final jump systemsCleared counts the finished system
+    // as well, which would otherwise push DATA past 100%.
+    this.data = Math.min(100, Math.round((done / total) * 100));
   }
 
   jump() {
@@ -337,6 +385,7 @@ export class Game {
       mode: this.mode,
       pulses: this.pulses,
       particles: this.particles,
+      comets: this.comets,
       log: this.log,
       score: this.score,
       data: this.data,
