@@ -9,6 +9,8 @@
 //   map   — The star chart over system 3.
 //   end   — Mission complete panel over system 4.
 
+import { COMET_SPEED } from './config.js';
+
 export function applyShot(game, shot, seed) {
   const g = game;
   if (shot === 'start') {
@@ -18,6 +20,9 @@ export function applyShot(game, shot, seed) {
     g.autopilot(6.5);
     g.firePulse(true);
     g.system.anomalies[0].progress = 62;
+    // A comet streaking across the upper sky, in frame from the start.
+    g.comets.push({ x: g.ship.x + 430, y: g.ship.y - 250, vx: -COMET_SPEED, vy: COMET_SPEED * 0.28, color: '#a8e8ff', sampled: false, at: 0 });
+    g.cometNext = 1;
     g.log.push('06:12  ANCIENT RELIC detected in the ring');
     g.log.push('06:14  Scan pulse away — 62% and climbing');
   } else if (shot === 'play') {
@@ -35,6 +40,9 @@ export function applyShot(game, shot, seed) {
     g.system.anomalies[3].done = true;
     g.system.anomalies[3].progress = 100;
     g.firePulse(true);
+    // A comet arcing past the disk, upper right of the frame.
+    g.comets.push({ x: g.ship.x + 380, y: g.ship.y - 290, vx: -COMET_SPEED * 0.9, vy: COMET_SPEED * 0.35, color: '#ffd9a0', sampled: false, at: 0 });
+    g.cometNext = 1;
     g.score = 2350;
     g.data = 38;
     g.log.push('11:02  ✓ DEEP SIGNAL decoded — prime numbers');
