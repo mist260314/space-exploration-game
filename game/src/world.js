@@ -4,7 +4,7 @@
 // mapped. Layouts keep the anchor planet near the spawn so the opening shot
 // is always dense with wonder, never empty black.
 
-import { SYSTEMS, WORLD_W, WORLD_H, ANOMALY_DEFS } from './config.js';
+import { SYSTEMS, WORLD_W, WORLD_H, ANOMALY_DEFS, COMETS_PER_SYSTEM, COMET_SPEED } from './config.js';
 import { makeRng, range, pick, shuffle, clamp } from './random.js';
 
 export function buildSystem(index, seed) {
@@ -92,34 +92,82 @@ export function buildSystem(index, seed) {
     open: false, charge: 0,
   };
 
+  // Comet schedule: bright streaks crossing the system on fixed times, so
+  // replays and screenshots reproduce. Each comet enters from a world edge
+  // and flies straight across; the first one is early so the opening shot
+  // already has a streak in the sky.
+  const comets = [];
+  for (let i = 0; i < COMETS_PER_SYSTEM; i++) {
+    const fromLeft = rng() < 0.5;
+    const ang = range(rng, -0.5, 0.5) + (fromLeft ? 0 : Math.PI);
+    const y0 = range(rng, 800, WORLD_H - 800);
+    comets.push({
+      at: 8 + i * range(rng, 55, 80),
+      x: fromLeft ? -100 : WORLD_W + 100,
+      y: y0,
+      vx: Math.cos(ang) * COMET_SPEED,
+      vy: Math.sin(ang) * COMET_SPEED * 0.5,
+      color: pick(rng, ['#a8e8ff', '#ffd9a0', '#c9b8ff']),
+      sampled: false,
+    });
+  }
+
   // Background stars: three parallax layers, fixed per system.
+  // Layer 0 is the deep field; layer 2 is the bright foreground.
+  // A diagonal milky-way band concentrates extra stars so the sky
+  // never reads as empty black from any camera angle.
   const stars = [];
   for (let layer = 0; layer < 3; layer++) {
-    const n = [170, 110, 55][layer];
+    const n = [260, 170, 90][layer];
     for (let i = 0; i < n; i++) {
       stars.push({
         x: rng() * WORLD_W, y: rng() * WORLD_H,
-        r: range(rng, 0.6, 1.6 + layer * 0.7),
+        r: range(rng, 0.8, 1.8 + layer * 0.9),
         tw: range(rng, 0, Math.PI * 2),
         layer,
         warm: rng() < 0.22,
       });
     }
   }
+  // Milky-way band: a diagonal river of faint stars across the map.
+  for (let i = 0; i < 420; i++) {
+    const t = rng();
+    const bx = t * WORLD_W;
+    const by = t * WORLD_H * 0.85 + WORLD_H * 0.05 + range(rng, -420, 420);
+    stars.push({
+      x: clamp(bx, 0, WORLD_W), y: clamp(by, 0, WORLD_H),
+      r: range(rng, 0.6, 1.5),
+      tw: range(rng, 0, Math.PI * 2),
+      layer: 0,
+      warm: rng() < 0.3,
+    });
+  }
+  // A few bright hero stars with visible sparkle.
+  for (let i = 0; i < 14; i++) {
+    stars.push({
+      x: rng() * WORLD_W, y: rng() * WORLD_H,
+      r: range(rng, 2.4, 3.4),
+      tw: range(rng, 0, Math.PI * 2),
+      layer: 2,
+      warm: rng() < 0.5,
+      hero: true,
+    });
+  }
 
   // Nebula blobs: big soft colour washes, fixed per system.
+  // Brighter and more numerous than before so every frame has colour.
   const nebulae = [];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 14; i++) {
     nebulae.push({
       x: rng() * WORLD_W, y: rng() * WORLD_H,
-      r: range(rng, 500, 1300),
+      r: range(rng, 600, 1500),
       color: pick(rng, def.nebula),
-      alpha: range(rng, 0.05, 0.13),
+      alpha: range(rng, 0.10, 0.22),
     });
   }
 
   return {
-    index, def, seed, star, planets, anomalies, asteroids, gate, stars, nebulae,
+    index, def, seed, star, planets, anomalies, asteroids, gate, stars, nebulae, comets,
     // Spawn: just left of the anchor planet, facing it, so the first frame
     // already shows the giant, its ring and the first anomaly.
     spawn: { x: planets[0].x - planets[0].r - 620, y: planets[0].y + 60, angle: 0 },
