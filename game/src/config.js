@@ -7,6 +7,15 @@ export const VIEW_H = 720;
 export const WORLD_W = 7200;
 export const WORLD_H = 7200;
 
+// Nebula wash extent: the 0.25-parallax background layer is wider than the
+// playfield, so the wash canvas covers the whole 1280x720 screen at any
+// camera position. A wash exactly the size of the world slides off-screen
+// once the camera passes x 2720 / y 4680 and leaves a plain-sky edge that
+// reads as a shifted background. The canvas represents this world range
+// at quarter scale; filler nebulae live in the margins outside the
+// playfield so the extra area is sky, not empty canvas.
+export const NEBULA_EXTENT = { x0: -1280, y0: -1000, x1: 12000, y1: 10000, scale: 0.25 };
+
 // Ship handling.
 export const SHIP = {
   thrust: 260,        // px/s^2 main engine
