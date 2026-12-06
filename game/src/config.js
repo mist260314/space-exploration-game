@@ -51,7 +51,7 @@ export const SYSTEMS = [
     star: '#ffd9a0', starCore: '#fff3d6',
     accent: '#4fd8ff', accent2: '#ffb347',
     planets: [
-      { kind: 'gas', r: 300, ring: true, bands: ['#f2c14e', '#b85c1e', '#f7e3a1', '#8a4a12', '#e8963c', '#d9a05b'], atmo: '#ffcf8a' },
+      { kind: 'gas', r: 300, ring: true, bands: ['#f7d774', '#a83c0e', '#f9e7ac', '#7a3408', '#e8862e', '#c97e1e', '#f2c14e', '#8a4a12'], atmo: '#ffcf8a' },
       { kind: 'rock', r: 120, bands: ['#7d6a5f', '#5d4f45', '#9a8578'], atmo: '#c9a98f' },
       { kind: 'ice', r: 95, bands: ['#bfe3ff', '#8fc3e8', '#e8f6ff'], atmo: '#a8d8ff' },
     ],
@@ -92,6 +92,9 @@ export const SYSTEMS = [
     nebula: ['#ffd95c', '#ff8a3d', '#ff5c8a', '#8a5cff'],
     star: '#ffe9a0', starCore: '#fffbe8',
     accent: '#ffd95c', accent2: '#ff5c8a',
+    // Twin suns: a companion star rides beside the main one, so Heliodor
+    // reads as a binary system and the finale has two suns in frame.
+    twin: { dx: 750, dy: -120, r: 110, core: '#fff3d6', glow: '#ffe9a0' },
     planets: [
       { kind: 'gas', r: 260, ring: true, bands: ['#e8b85c', '#c98f3e', '#f2d88f', '#a86e2e'], atmo: '#ffd98a' },
       { kind: 'rock', r: 130, bands: ['#8a6a4f', '#6e5238', '#b08a68'], atmo: '#d9b08a' },
