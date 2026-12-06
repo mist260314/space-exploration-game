@@ -619,8 +619,42 @@ export class Renderer {
       // Label — clamped to the visible frame so a long label never runs
       // off the edge (the cover shot used to clip "CRYSTAL FIELD").
       const label = a.done ? `✓ ${def.label}` : `${def.label} — SCAN ME`;
-      const labelX = clamp(ax, camX + 115, camX + VIEW_W - 115);
-      text(ctx, label, labelX, ay + 48, '700 12px "Segoe UI", system-ui, sans-serif', a.done ? 'rgba(160,200,160,0.9)' : def.color, 'center');
+      const labelFont = '700 12px "Segoe UI", system-ui, sans-serif';
+      let labelX = clamp(ax, camX + 115, camX + VIEW_W - 115);
+      let labelY = ay + 48;
+      // The top-right HUD column (DATA / SCORE / chain / clock, then the
+      // Discovery Log) is one continuous block of text. A label landing
+      // on it stacks two texts and neither reads, so flip the label
+      // above the glyph; if that spot is also in the column or off the
+      // top, slide it left clear of the column. (The label's screen spot
+      // drifts as the ship moves, so this is checked every frame, not
+      // staged per shot.) The log's bottom edge follows the row count
+      // (same geometry as the log panel in drawHUD: top 106, 50 px +
+      // 20 px per extra row).
+      ctx.font = labelFont;
+      const labelW = Math.max(ctx.measureText(label).width, label.length * 7.2);
+      const HUD_X0 = VIEW_W - 220, HUD_Y0 = 20, HUD_Y1 = 108;
+      const LOG_X0 = VIEW_W - 460, LOG_Y0 = 104;
+      const LOG_Y1 = 160 + (Math.min(v.log.length, 5) - 1) * 20;
+      const hitsHud = (sx, sy) => {
+        const x0 = sx - labelW / 2, x1 = sx + labelW / 2, y0 = sy - 11, y1 = sy + 3;
+        const inTop = x1 > HUD_X0 && x0 < VIEW_W - 22 && y1 > HUD_Y0 && y0 < HUD_Y1;
+        const inLog = x1 > LOG_X0 && x0 < VIEW_W - 22 && y1 > LOG_Y0 && y0 < LOG_Y1;
+        return inTop || inLog;
+      };
+      if (hitsHud(labelX - camX, labelY - camY)) {
+        const aboveY = ay - 64;
+        if (!hitsHud(labelX - camX, aboveY - camY) && aboveY - camY - 11 >= 8) {
+          labelY = aboveY;
+        } else {
+          labelX = Math.min(labelX, camX + LOG_X0 - labelW / 2 - 8);
+        }
+      }
+      // Dark pill behind the label so it reads on bright sky (sun glow,
+      // accretion disk, fireworks), not just on black.
+      ctx.fillStyle = 'rgba(4,8,20,0.5)';
+      ctx.fillRect(labelX - labelW / 2 - 7, labelY - 13, labelW + 14, 18);
+      text(ctx, label, labelX, labelY, labelFont, a.done ? 'rgba(160,200,160,0.9)' : def.color, 'center');
     }
 
     // Comets: bright head, long fading tail along the flight path.
@@ -818,10 +852,22 @@ export class Renderer {
 
     // Discovery log (right side, newest at bottom).
     const lx = VIEW_W - 22, ly = 118;
+    const logRows = v.log.slice(-5);
+    // Dark panel behind the log so it reads over bright sky (twin-sun
+    // glow, fireworks, nebula), not just on black. Height follows the
+    // row count; the panel speaks the same HUD language as the
+    // fuel/minimap panels. (In map mode the chart overlay is drawn over
+    // the HUD, so the panel is hidden there — harmless.)
+    const logPanelH = 50 + (logRows.length - 1) * 20;
+    ctx.fillStyle = 'rgba(6,10,24,0.62)';
+    ctx.fillRect(lx - 400, ly - 12, 406, logPanelH);
+    ctx.strokeStyle = 'rgba(160,190,255,0.3)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(lx - 400, ly - 12, 406, logPanelH);
     text(ctx, 'DISCOVERY LOG', lx, ly, '800 12px "Segoe UI", system-ui, sans-serif', 'rgba(200,220,255,0.75)', 'right');
     ctx.strokeStyle = 'rgba(160,190,255,0.3)';
     ctx.beginPath(); ctx.moveTo(lx - 250, ly + 8); ctx.lineTo(lx, ly + 8); ctx.stroke();
-    v.log.slice(-5).forEach((entry, i) => {
+    logRows.forEach((entry, i) => {
       const y = ly + 30 + i * 20;
       ctx.globalAlpha = 0.55 + (i / 5) * 0.45;
       text(ctx, entry, lx, y, '600 12.5px "Segoe UI", system-ui, sans-serif', '#d9e6ff', 'right');
