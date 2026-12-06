@@ -4,7 +4,7 @@
 // mapped. Layouts keep the anchor planet near the spawn so the opening shot
 // is always dense with wonder, never empty black.
 
-import { SYSTEMS, WORLD_W, WORLD_H, ANOMALY_DEFS, COMETS_PER_SYSTEM, COMET_SPEED } from './config.js';
+import { SYSTEMS, WORLD_W, WORLD_H, ANOMALY_DEFS, COMETS_PER_SYSTEM, COMET_SPEED, NEBULA_EXTENT } from './config.js';
 import { makeRng, range, pick, shuffle, clamp } from './random.js';
 
 export function buildSystem(index, seed) {
@@ -203,6 +203,50 @@ export function buildSystem(index, seed) {
       alpha: range(rng, 0.10, 0.22),
       wisps, filaments,
     });
+  }
+
+  // Filler nebulae in the parallax margins (outside the playfield). The
+  // wash layer is wider than the world so it covers the screen at any
+  // camera position; without clouds out there the margins would be bare
+  // sky at the map edges. Generated AFTER the main clouds so the main
+  // clouds' RNG sequence — and therefore the verified screenshot look —
+  // is untouched. Fillers get the richer structure (4 wisps, finer
+  // filaments) since they are new.
+  let fillers = 0;
+  let guard = 0;
+  while (fillers < 16 && guard++ < 300) {
+    const fx = range(rng, NEBULA_EXTENT.x0, NEBULA_EXTENT.x1);
+    const fy = range(rng, NEBULA_EXTENT.y0, NEBULA_EXTENT.y1);
+    if (fx > -200 && fx < WORLD_W + 200 && fy > -200 && fy < WORLD_H + 200) continue;
+    const nr = range(rng, 600, 1500);
+    const wisps = [];
+    for (let w = 0; w < 4; w++) {
+      wisps.push({
+        dx: range(rng, -0.35, 0.35) * nr, dy: range(rng, -0.35, 0.35) * nr,
+        r: range(rng, 0.3, 0.6) * nr,
+        color: pick(rng, def.nebula),
+        alpha: range(rng, 0.06, 0.14),
+      });
+    }
+    const filaments = [];
+    for (let f = 0; f < 3; f++) {
+      filaments.push({
+        a0: range(rng, 0, Math.PI * 2),
+        span: range(rng, 0.6, 1.6),
+        rr: range(rng, 0.3, 0.85) * nr,
+        width: range(rng, 1, 4),
+        color: pick(rng, def.nebula),
+        alpha: range(rng, 0.05, 0.11),
+      });
+    }
+    nebulae.push({
+      x: fx, y: fy,
+      r: nr,
+      color: pick(rng, def.nebula),
+      alpha: range(rng, 0.10, 0.22),
+      wisps, filaments,
+    });
+    fillers++;
   }
 
   return {
