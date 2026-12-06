@@ -116,6 +116,17 @@ export function buildSystem(index, seed) {
   // Layer 0 is the deep field; layer 2 is the bright foreground.
   // A diagonal milky-way band concentrates extra stars so the sky
   // never reads as empty black from any camera angle.
+  // Real starfield: sizes, brightness and colours vary like a real sky —
+  // blue-white, white, yellow-white, orange; the deep layer is dimmer
+  // and bluer, the foreground layer brighter and warmer. No two stars
+  // read the same, so the sky looks photographed, not stamped.
+  const STAR_COLORS = ['#cfe4ff', '#ffffff', '#fff3d6', '#ffd9a0', '#ffb347'];
+  const STAR_W = [0.30, 0.25, 0.25, 0.12, 0.08];
+  function starColor() {
+    let t = rng(), acc = 0;
+    for (let i = 0; i < STAR_COLORS.length; i++) { acc += STAR_W[i]; if (t <= acc) return STAR_COLORS[i]; }
+    return '#ffffff';
+  }
   const stars = [];
   for (let layer = 0; layer < 3; layer++) {
     const n = [260, 170, 90][layer];
@@ -125,7 +136,8 @@ export function buildSystem(index, seed) {
         r: range(rng, 0.8, 1.8 + layer * 0.9),
         tw: range(rng, 0, Math.PI * 2),
         layer,
-        warm: rng() < 0.22,
+        color: starColor(),
+        alpha: range(rng, 0.30 + layer * 0.20, 0.55 + layer * 0.22),
       });
     }
   }
@@ -139,7 +151,8 @@ export function buildSystem(index, seed) {
       r: range(rng, 0.6, 1.5),
       tw: range(rng, 0, Math.PI * 2),
       layer: 0,
-      warm: rng() < 0.3,
+      color: rng() < 0.6 ? '#cfe4ff' : '#ffffff',
+      alpha: range(rng, 0.25, 0.55),
     });
   }
   // A few bright hero stars with visible sparkle.
@@ -149,20 +162,46 @@ export function buildSystem(index, seed) {
       r: range(rng, 2.4, 3.4),
       tw: range(rng, 0, Math.PI * 2),
       layer: 2,
-      warm: rng() < 0.5,
+      color: starColor(),
+      alpha: range(rng, 0.9, 1),
       hero: true,
     });
   }
 
   // Nebula blobs: big soft colour washes, fixed per system.
   // Brighter and more numerous than before so every frame has colour.
+  // Each blob carries offset wisps and thin filament arcs, so it reads
+  // as a real emission nebula — layered, translucent, soft-edged —
+  // instead of one flat disc of colour.
   const nebulae = [];
   for (let i = 0; i < 14; i++) {
+    const nr = range(rng, 600, 1500);
+    const wisps = [];
+    for (let w = 0; w < 3; w++) {
+      wisps.push({
+        dx: range(rng, -0.35, 0.35) * nr, dy: range(rng, -0.35, 0.35) * nr,
+        r: range(rng, 0.3, 0.6) * nr,
+        color: pick(rng, def.nebula),
+        alpha: range(rng, 0.06, 0.14),
+      });
+    }
+    const filaments = [];
+    for (let f = 0; f < 2; f++) {
+      filaments.push({
+        a0: range(rng, 0, Math.PI * 2),
+        span: range(rng, 0.6, 1.4),
+        rr: range(rng, 0.35, 0.8) * nr,
+        width: range(rng, 2, 6),
+        color: pick(rng, def.nebula),
+        alpha: range(rng, 0.05, 0.10),
+      });
+    }
     nebulae.push({
       x: rng() * WORLD_W, y: rng() * WORLD_H,
-      r: range(rng, 600, 1500),
+      r: nr,
       color: pick(rng, def.nebula),
       alpha: range(rng, 0.10, 0.22),
+      wisps, filaments,
     });
   }
 
