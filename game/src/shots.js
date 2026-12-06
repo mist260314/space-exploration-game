@@ -29,10 +29,11 @@ export function applyShot(game, shot, seed) {
     g.setSystem(1, seed);
     g.mode = 'play';
     g.time = 42;
-    // Park the ship just outside the accretion disk, nose toward a wreck.
+    // Park the ship just outside the accretion disk, nose toward a wreck,
+    // close enough that the disk fills the left half of the frame.
     const hole = g.system.planets[0];
-    g.ship.x = hole.x + hole.r * 1.9;
-    g.ship.y = hole.y - hole.r * 0.6;
+    g.ship.x = hole.x + hole.r * 1.55;
+    g.ship.y = hole.y - hole.r * 0.4;
     g.ship.angle = Math.PI * 0.9;
     g.ship.vx = -60; g.ship.vy = 30;
     g.ship.fuel = 71; g.ship.hull = 88;
@@ -40,6 +41,25 @@ export function applyShot(game, shot, seed) {
     g.system.anomalies[3].done = true;
     g.system.anomalies[3].progress = 100;
     g.firePulse(true);
+    // Fill the right half of the frame: the anomaly being scanned (45%)
+    // sits right of the ship with its glow, the wreck sits upper-right,
+    // and a few asteroids drift through so the right side is not empty
+    // black. Orbits are cleared so the staged poses hold for the capture.
+    const a1 = g.system.anomalies[1];
+    a1.x = g.ship.x + 380; a1.y = g.ship.y + 100; a1.orbit = null;
+    const wreck = g.system.anomalies.find((a) => a.kind === 'wreck');
+    if (wreck && wreck !== a1) {
+      wreck.x = g.ship.x + 300; wreck.y = g.ship.y - 210; wreck.orbit = null;
+    }
+    for (let i = 0; i < 8; i++) {
+      g.system.asteroids.push({
+        x: g.ship.x + 180 + i * 55, y: g.ship.y - 240 + ((i * 67) % 420),
+        r: 12 + ((i * 13) % 14), rot: i * 0.7, spin: 0.2, drift: 0, shade: 0.8,
+      });
+    }
+    // A live scan chain shows in the HUD (chain x2, +25%).
+    g.chain = 2;
+    g.chainAt = g.time;
     // A comet arcing past the disk, upper right of the frame.
     g.comets.push({ x: g.ship.x + 380, y: g.ship.y - 290, vx: -COMET_SPEED * 0.9, vy: COMET_SPEED * 0.35, color: '#ffd9a0', sampled: false, at: 0 });
     g.cometNext = 1;
@@ -73,6 +93,12 @@ export function applyShot(game, shot, seed) {
     for (const a of g.system.anomalies) { a.done = true; a.progress = 100; }
     g.log.push('31:10  ✓ BLACK MONOLITH — the last piece');
     g.log.push('31:12  ARCHIVE COMPLETE — all four systems');
+    // Frame both suns: park the ship so the main star sits upper-left
+    // and the companion upper-right, ship low-centre, so the finale has
+    // two suns in frame instead of empty black.
+    const st = g.system.star;
+    g.ship.x = st.x + 380;
+    g.ship.y = st.y + 140;
     g.camera.x = g.ship.x; g.camera.y = g.ship.y;
   }
 }
