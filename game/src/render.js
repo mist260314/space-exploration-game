@@ -660,9 +660,9 @@ export class Renderer {
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       // Frosted panel behind the stats so the text sits on a finished
       // surface, not bare space.
-      ctx.fillStyle = 'rgba(4,10,22,0.55)';
+      ctx.fillStyle = 'rgba(4,10,22,0.78)';
       ctx.fillRect(VIEW_W / 2 - 430, VIEW_H / 2 - 112, 860, 236);
-      ctx.strokeStyle = 'rgba(140,255,200,0.35)';
+      ctx.strokeStyle = 'rgba(140,255,200,0.6)';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(VIEW_W / 2 - 430, VIEW_H / 2 - 112, 860, 236);
       text(ctx, 'ALL FOUR SYSTEMS MAPPED', VIEW_W / 2, VIEW_H / 2 - 70, '800 40px "Segoe UI", system-ui, sans-serif', '#8affc9', 'center');
