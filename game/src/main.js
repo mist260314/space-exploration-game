@@ -30,6 +30,8 @@ export class Game {
     this.score = 0;
     this.data = 0;
     this.timeLeft = MISSION_TIME;
+    this.chain = 0;        // scan chain: consecutive discoveries within 25 s
+    this.chainAt = -999;   // time of the last chained discovery
     this.log = [];
     this.pulses = [];
     this.particles = [];
@@ -91,13 +93,13 @@ export class Game {
     if (!silent) this.audio.ping();
   }
 
-  burst(x, y, color, n) {
+  burst(x, y, color, n, size = 4) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const d = 20 + Math.random() * 60;
       this.particles.push({
         x: x + Math.cos(a) * d, y: y + Math.sin(a) * d,
-        t: this.time, life: 0.9 + Math.random() * 0.5, color,
+        t: this.time, life: 0.9 + Math.random() * 0.5, color, size,
       });
     }
   }
@@ -146,6 +148,8 @@ export class Game {
   update(dt) {
     this.time += dt;
     if (this.pulseCooldown > 0) this.pulseCooldown -= dt;
+    // The scan chain lapses 25 s after the last chained discovery.
+    if (this.chain > 0 && this.time - this.chainAt > 25) this.chain = 0;
     this.pulses = this.pulses.filter((p) => this.time - p.t < 1.0);
     this.particles = this.particles.filter((p) => this.time - p.t < p.life);
     if (this.banner && this.time > this.banner.until) this.banner = null;
@@ -243,13 +247,15 @@ export class Game {
       this.restart();
     }
 
-    // Celebration fireworks while the mission-complete panel is up.
+    // Celebration fireworks while the mission-complete panel is up:
+    // big bright bursts spread across the whole visible frame, not just
+    // around the ship, so the finale reads as a celebration.
     if (this.mode === 'complete' && this.time > this.celebrateAt) {
       this.celebrateAt = this.time + 0.7;
       const colors = ['#ffd95c', '#8affc9', '#4fd8ff', '#ff8ab0', '#c28aff'];
-      const cx = this.ship.x + (Math.random() - 0.5) * 900;
-      const cy = this.ship.y + (Math.random() - 0.5) * 500;
-      this.burst(cx, cy, colors[Math.floor(Math.random() * colors.length)], 22);
+      const cx = this.camera.x - VIEW_W / 2 + Math.random() * VIEW_W;
+      const cy = this.camera.y - VIEW_H / 2 + Math.random() * VIEW_H;
+      this.burst(cx, cy, colors[Math.floor(Math.random() * colors.length)], 30, 9);
     }
 
     // Camera follows the ship smoothly.
@@ -310,10 +316,16 @@ export class Game {
 
   onDiscovered(a) {
     const first = this.system.anomalies.filter((x) => x.done).length === 1;
-    const pts = SCORE.anomaly + (first ? SCORE.firstScanBonus : 0);
+    // Scan chain: a discovery within 25 s of the previous one extends the
+    // chain; each link adds +25% to the payout (chain x2 = +25%, x3 = +50%).
+    if (this.time - this.chainAt < 25) this.chain += 1;
+    else this.chain = 1;
+    this.chainAt = this.time;
+    const mult = 1 + 0.25 * (this.chain - 1);
+    const pts = Math.round((SCORE.anomaly + (first ? SCORE.firstScanBonus : 0)) * mult);
     this.score += pts;
     this.ship.fuel = clamp(this.ship.fuel + 25, 0, SHIP.fuelMax);
-    this.logLine(`✓ ${a.label} — ${a.note} (+${pts})`);
+    this.logLine(`✓ ${a.label} — ${a.note} (+${pts}${this.chain >= 2 ? `, CHAIN ×${this.chain}` : ''})`);
     this.burst(a.x, a.y, a.color, 26);
     this.audio.discover();
     this.updateData();
@@ -354,6 +366,8 @@ export class Game {
     this.score = 0;
     this.data = 0;
     this.timeLeft = MISSION_TIME;
+    this.chain = 0;
+    this.chainAt = -999;
     this.log = [];
     this.systemsCleared = 0;
     this.overReason = null;
@@ -390,6 +404,8 @@ export class Game {
       score: this.score,
       data: this.data,
       timeLeft: this.timeLeft,
+      chain: this.chain,
+      chainAt: this.chainAt,
       banner: this.banner,
       mapOpen: this.mapOpen,
       allSystems: SYSTEMS,
