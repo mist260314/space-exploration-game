@@ -3,7 +3,7 @@
 // does drawImage / fillRect / strokes, so 60 FPS holds on any machine.
 // No shadowBlur in the hot path.
 
-import { VIEW_W, VIEW_H, WORLD_W, WORLD_H, SHIP, ANOMALY_DEFS } from './config.js';
+import { VIEW_W, VIEW_H, WORLD_W, WORLD_H, SHIP, ANOMALY_DEFS, NEBULA_EXTENT } from './config.js';
 import { makeRng, range, clamp, lerp } from './random.js';
 import { applyGravity } from './physics.js';
 
@@ -42,50 +42,78 @@ function renderPlanetSprite(p, def) {
     disk.addColorStop(1, 'rgba(120,20,60,0)');
     g.fillStyle = disk;
     g.beginPath(); g.arc(cx, cy, p.r * 1.05, 0, Math.PI * 2); g.fill();
-    // Hot blobs on the disk.
-    for (let i = 0; i < 26; i++) {
-      const a = rng() * Math.PI * 2, rr = p.r * (0.62 + rng() * 0.36);
+    // Hot blobs on the disk: more of them, wider sizes, so the disk has
+    // real texture — bright knots and turbulent clumps, not a smooth wash.
+    for (let i = 0; i < 40; i++) {
+      const a = rng() * Math.PI * 2, rr = p.r * (0.60 + rng() * 0.38);
       const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.9;
-      const b = g.createRadialGradient(x, y, 0, x, y, range(rng, 14, 46));
-      b.addColorStop(0, 'rgba(255,230,170,0.9)');
+      const rad = range(rng, 10, 60);
+      const b = g.createRadialGradient(x, y, 0, x, y, rad);
+      b.addColorStop(0, `rgba(255,230,170,${range(rng, 0.55, 0.95).toFixed(2)})`);
       b.addColorStop(1, 'rgba(255,120,40,0)');
       g.fillStyle = b;
-      g.beginPath(); g.arc(x, y, 46, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+    }
+    // Dark turbulent streaks in the disk: thin arcs that break the glow
+    // up so it reads as churning gas, not a painted ring.
+    for (let i = 0; i < 12; i++) {
+      const a0 = rng() * Math.PI * 2, span = range(rng, 0.25, 0.7);
+      const rr = p.r * range(rng, 0.62, 0.98);
+      g.strokeStyle = `rgba(60,8,20,${range(rng, 0.10, 0.28).toFixed(2)})`;
+      g.lineWidth = range(rng, 3, 9);
+      g.beginPath(); g.arc(cx, cy, rr, a0, a0 + span); g.stroke();
     }
     // Doppler beaming: the approaching side of the disk (upper-left here)
     // is far brighter than the receding side — the M87* signature. Wedges
     // around the annulus, brightness following a cosine around the beam
     // direction; 'lighter' so they glow instead of painting over.
+    // Contrast pushed hard: the bright side glows, the dim side barely
+    // lifts, so the asymmetry is obvious at a glance.
     g.save();
     g.globalCompositeOperation = 'lighter';
     const beam = -Math.PI * 0.75;
-    const NW = 28;
+    const NW = 36;
     for (let i = 0; i < NW; i++) {
       const a0 = (i / NW) * Math.PI * 2, a1 = ((i + 1) / NW) * Math.PI * 2;
       const am = (a0 + a1) / 2;
       const bright = 0.5 + 0.5 * Math.cos(am - beam);
-      g.fillStyle = `rgba(255,190,110,${(0.10 + 0.30 * bright).toFixed(3)})`;
+      g.fillStyle = `rgba(255,190,110,${(0.03 + 0.52 * bright).toFixed(3)})`;
       g.beginPath();
       g.arc(cx, cy, p.r * 1.05, a0, a1);
       g.arc(cx, cy, p.r * 0.55, a1, a0, true);
       g.closePath(); g.fill();
     }
     g.restore();
+    // Receding side darkening: the far side of the disk is genuinely dim,
+    // so the bright side reads brighter by contrast.
+    g.save();
+    const dimA0 = beam + Math.PI - 0.9, dimA1 = beam + Math.PI + 0.9;
+    g.fillStyle = 'rgba(8,2,16,0.30)';
+    g.beginPath();
+    g.arc(cx, cy, p.r * 1.05, dimA0, dimA1);
+    g.arc(cx, cy, p.r * 0.55, dimA1, dimA0, true);
+    g.closePath(); g.fill();
+    g.restore();
     // Event horizon: pure black, thin photon ring.
     g.fillStyle = '#000';
     g.beginPath(); g.arc(cx, cy, p.r * 0.55, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(255,220,170,0.95)';
-    g.lineWidth = 3;
+    // Photon ring: bright and crisp, with a second faint outer ring so
+    // the edge of the shadow reads as light bent around it.
+    g.strokeStyle = 'rgba(255,225,175,0.98)';
+    g.lineWidth = 4;
     g.beginPath(); g.arc(cx, cy, p.r * 0.57, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(255,220,170,0.35)';
+    g.lineWidth = 6;
+    g.beginPath(); g.arc(cx, cy, p.r * 0.63, 0, Math.PI * 2); g.stroke();
     // Inner glow just outside the photon ring.
     g.strokeStyle = 'rgba(255,240,210,0.35)';
     g.lineWidth = 7;
     g.beginPath(); g.arc(cx, cy, p.r * 0.62, 0, Math.PI * 2); g.stroke();
     // Gravitational lensing: the far side of the disk shows as a bright
-    // arc arcing over the top of the shadow.
-    g.strokeStyle = 'rgba(255,214,150,0.5)';
-    g.lineWidth = p.r * 0.07;
-    g.beginPath(); g.arc(cx, cy, p.r * 0.66, Math.PI * 1.12, Math.PI * 1.88); g.stroke();
+    // arc arcing over the top of the shadow — wider and brighter now.
+    g.strokeStyle = 'rgba(255,214,150,0.68)';
+    g.lineWidth = p.r * 0.09;
+    g.beginPath(); g.arc(cx, cy, p.r * 0.66, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
     return { canvas: c, ox: cx, oy: cy };
   }
 
@@ -131,16 +159,24 @@ function renderPlanetSprite(p, def) {
   // The ring's back half is drawn first, dimmer, so it passes behind the
   // planet; the front half comes after the disc, in front of it. That
   // depth split is what makes the ring read as a 3D structure.
+  // The two halves meet exactly at the left/right tips (angles 0 and PI),
+  // so the ring is one unbroken ellipse — a gap there reads as a broken ring.
   if (p.ring) {
     g.save();
     g.translate(cx, cy);
     g.rotate(-0.42);
     g.strokeStyle = 'rgba(240,200,130,0.32)';
     g.lineWidth = p.r * 0.10;
-    g.beginPath(); g.ellipse(0, 0, p.r * 1.85, p.r * 0.42, 0, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
+    g.beginPath(); g.ellipse(0, 0, p.r * 1.85, p.r * 0.42, 0, Math.PI, Math.PI * 2); g.stroke();
     g.strokeStyle = 'rgba(214,140,60,0.26)';
     g.lineWidth = p.r * 0.06;
-    g.beginPath(); g.ellipse(0, 0, p.r * 1.68, p.r * 0.38, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+    g.beginPath(); g.ellipse(0, 0, p.r * 1.68, p.r * 0.38, 0, Math.PI, Math.PI * 2); g.stroke();
+    // Inner bright lane, dimmed like the other back-half lanes: without it
+    // the inner lane stops dead at both tips while the outer lanes
+    // continue, a visible break in the ellipse.
+    g.strokeStyle = 'rgba(255,230,170,0.23)';
+    g.lineWidth = p.r * 0.035;
+    g.beginPath(); g.ellipse(0, 0, p.r * 1.48, p.r * 0.33, 0, Math.PI, Math.PI * 2); g.stroke();
     g.restore();
   }
   const bands = p.bands;
@@ -168,14 +204,25 @@ function renderPlanetSprite(p, def) {
   }
   // Cloud turbulence: soft light/dark streaks along the bands so the
   // surface reads as weather, not flat paint. Clipped to the disc.
+  // Two passes: broad soft streaks plus fine thin filaments inside the
+  // bands, so the cloud decks have visible texture at screenshot size.
   g.save();
   g.beginPath(); g.arc(cx, cy, p.r, 0, Math.PI * 2); g.clip();
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 80; i++) {
     const a = rng() * Math.PI * 2, rr = Math.sqrt(rng()) * p.r * 0.85;
     const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
-    const w = range(rng, 18, 60), h = range(rng, 4, 10);
-    g.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)';
+    const w = range(rng, 14, 62), h = range(rng, 3, 10);
+    g.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.08)';
     g.beginPath(); g.ellipse(x, y, w, h, Math.sin(a * 2) * 0.3, 0, Math.PI * 2); g.fill();
+  }
+  // Fine band filaments: long thin bright/dark threads running along the
+  // bands, the frayed edges real cloud decks have.
+  for (let i = 0; i < 46; i++) {
+    const a = rng() * Math.PI * 2, rr = Math.sqrt(rng()) * p.r * 0.9;
+    const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+    const w = range(rng, 30, 90), h = range(rng, 1, 2.5);
+    g.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.11)';
+    g.beginPath(); g.ellipse(x, y, w, h, (rng() - 0.5) * 0.5, 0, Math.PI * 2); g.fill();
   }
   g.restore();
   // Craters / storms.
@@ -199,6 +246,14 @@ function renderPlanetSprite(p, def) {
     g.strokeStyle = 'rgba(255,220,180,0.6)';
     g.lineWidth = 3;
     g.beginPath(); g.ellipse(sx, sy, p.r * 0.34, p.r * 0.19, 0.1, 0, Math.PI * 2); g.stroke();
+    // Spiral arms inside the storm: broken concentric arcs winding inward,
+    // so the eye reads as a rotating vortex, not a flat oval.
+    for (let k = 0; k < 3; k++) {
+      const sr = p.r * (0.27 - k * 0.07);
+      g.strokeStyle = `rgba(255,235,200,${(0.34 - k * 0.08).toFixed(2)})`;
+      g.lineWidth = 2.5;
+      g.beginPath(); g.ellipse(sx, sy, sr, sr * 0.56, 0.1, 0.3 + k * 0.5, Math.PI * 1.7 + k * 0.5); g.stroke();
+    }
     // Smaller storm vortices elsewhere on the disc — weather has more
     // than one eye.
     for (let v = 0; v < 2; v++) {
@@ -232,29 +287,42 @@ function renderPlanetSprite(p, def) {
   // light never rotates with the planet's surface — one sun, one shadow.
   // Ring, drawn in the sprite for gas giants: three ellipses, front half
   // in front of the disc (the back half was drawn before the bands).
+  // Front arcs run the full 0–PI so they meet the back half exactly at the
+  // left/right tips: one unbroken ellipse, no gap at either end.
   if (p.ring) {
     g.save();
     g.translate(cx, cy);
     g.rotate(-0.42);
     g.strokeStyle = 'rgba(240,200,130,0.7)';
     g.lineWidth = p.r * 0.10;
-    g.beginPath(); g.ellipse(0, 0, p.r * 1.85, p.r * 0.42, 0, Math.PI * 0.08, Math.PI * 0.92); g.stroke();
+    g.beginPath(); g.ellipse(0, 0, p.r * 1.85, p.r * 0.42, 0, 0, Math.PI); g.stroke();
     g.strokeStyle = 'rgba(214,140,60,0.55)';
     g.lineWidth = p.r * 0.06;
-    g.beginPath(); g.ellipse(0, 0, p.r * 1.68, p.r * 0.38, 0, Math.PI * 0.05, Math.PI * 0.95); g.stroke();
+    g.beginPath(); g.ellipse(0, 0, p.r * 1.68, p.r * 0.38, 0, 0, Math.PI); g.stroke();
     g.strokeStyle = 'rgba(255,230,170,0.5)';
     g.lineWidth = p.r * 0.035;
-    g.beginPath(); g.ellipse(0, 0, p.r * 1.48, p.r * 0.33, 0, Math.PI * 0.06, Math.PI * 0.94); g.stroke();
+    g.beginPath(); g.ellipse(0, 0, p.r * 1.48, p.r * 0.33, 0, 0, Math.PI); g.stroke();
+    // Cassini-style division: a thin dark gap between the middle and inner
+    // lanes, so the ring reads as separate bands, not one flat ribbon.
+    g.strokeStyle = 'rgba(20,8,2,0.38)';
+    g.lineWidth = p.r * 0.022;
+    g.beginPath(); g.ellipse(0, 0, p.r * 1.58, p.r * 0.355, 0, 0, Math.PI); g.stroke();
+    // Faint outer halo: a whisper of dust beyond the main band.
+    g.strokeStyle = 'rgba(255,225,180,0.16)';
+    g.lineWidth = p.r * 0.05;
+    g.beginPath(); g.ellipse(0, 0, p.r * 2.02, p.r * 0.46, 0, 0, Math.PI); g.stroke();
     // Ring grain: icy particles catching the light along the band.
+    // Full front range (0–PI) so the grain reaches both tips, sizes and
+    // brightness vary so the band has texture instead of a smooth wash.
     const lanes = [[1.85, 0.42], [1.68, 0.38], [1.48, 0.33]];
-    for (let i = 0; i < 130; i++) {
-      const t = Math.PI * (0.08 + rng() * 0.84);
+    for (let i = 0; i < 220; i++) {
+      const t = Math.PI * rng();
       const lane = lanes[i % 3];
       const ex = Math.cos(t) * p.r * lane[0], ey = Math.sin(t) * p.r * lane[1];
       g.fillStyle = rng() < 0.5
-        ? `rgba(255,235,200,${range(rng, 0.15, 0.4).toFixed(2)})`
-        : `rgba(120,70,30,${range(rng, 0.15, 0.35).toFixed(2)})`;
-      g.beginPath(); g.arc(ex, ey, range(rng, 0.8, 2), 0, Math.PI * 2); g.fill();
+        ? `rgba(255,235,200,${range(rng, 0.15, 0.55).toFixed(2)})`
+        : `rgba(120,70,30,${range(rng, 0.12, 0.4).toFixed(2)})`;
+      g.beginPath(); g.arc(ex, ey, range(rng, 0.8, 3), 0, Math.PI * 2); g.fill();
     }
     g.restore();
   }
@@ -275,27 +343,39 @@ export class Renderer {
     sg.fillStyle = grad;
     sg.fillRect(0, 0, 16, VIEW_H);
     this.sky = sky;
-    // Nebula wash (world space, quarter scale, static).
-    const NW = 1800, NH = 1800;
+    // Nebula wash (world space, quarter scale, static). The canvas covers
+    // NEBULA_EXTENT — wider than the playfield — so the wash always spans
+    // the whole 1280x720 screen at 0.25 parallax, at any camera position.
+    // A world-sized canvas slides off-screen past camera x 2720 / y 4680
+    // and leaves a plain-sky edge that reads as a shifted background.
+    const NE = NEBULA_EXTENT;
+    const NW = Math.round((NE.x1 - NE.x0) * NE.scale), NH = Math.round((NE.y1 - NE.y0) * NE.scale);
     const neb = makeCanvas(NW, NH);
     const ng = neb.getContext('2d');
-    const sx = NW / WORLD_W, sy = NH / WORLD_H;
+    const sx = NE.scale, sy = NE.scale;
+    const nx = (wx) => (wx - NE.x0) * sx, ny = (wy) => (wy - NE.y0) * sy;
+    // Fine detail filaments: extra hair-thin strands per cloud, drawn with
+    // a separate RNG seeded from the system seed — world.js is untouched,
+    // so the main clouds' layout (and the verified screenshot look) does
+    // not move. This is what makes the nebulae read as Hubble structure
+    // instead of smooth blobs.
+    const detailRng = makeRng(system.seed * 7919 + 977);
     for (const n of system.nebulae) {
-      const g2 = ng.createRadialGradient(n.x * sx, n.y * sy, 0, n.x * sx, n.y * sy, n.r * sx);
+      const g2 = ng.createRadialGradient(nx(n.x), ny(n.y), 0, nx(n.x), ny(n.y), n.r * sx);
       g2.addColorStop(0, n.color);
       g2.addColorStop(1, 'rgba(0,0,0,0)');
       ng.globalAlpha = n.alpha * 4.2;
       ng.fillStyle = g2;
-      ng.beginPath(); ng.arc(n.x * sx, n.y * sy, n.r * sx, 0, Math.PI * 2); ng.fill();
+      ng.beginPath(); ng.arc(nx(n.x), ny(n.y), n.r * sx, 0, Math.PI * 2); ng.fill();
       // Offset wisps: the same cloud in several overlapping tones, so the
       // nebula has internal structure instead of one flat wash.
       for (const w of n.wisps || []) {
-        const wg = ng.createRadialGradient((n.x + w.dx) * sx, (n.y + w.dy) * sy, 0, (n.x + w.dx) * sx, (n.y + w.dy) * sy, w.r * sx);
+        const wg = ng.createRadialGradient(nx(n.x + w.dx), ny(n.y + w.dy), 0, nx(n.x + w.dx), ny(n.y + w.dy), w.r * sx);
         wg.addColorStop(0, w.color);
         wg.addColorStop(1, 'rgba(0,0,0,0)');
         ng.globalAlpha = w.alpha * 4.2;
         ng.fillStyle = wg;
-        ng.beginPath(); ng.arc((n.x + w.dx) * sx, (n.y + w.dy) * sy, w.r * sx, 0, Math.PI * 2); ng.fill();
+        ng.beginPath(); ng.arc(nx(n.x + w.dx), ny(n.y + w.dy), w.r * sx, 0, Math.PI * 2); ng.fill();
       }
       // Filament arcs: thin curved strands, the thread-like structure of
       // a real emission nebula.
@@ -303,7 +383,16 @@ export class Renderer {
         ng.globalAlpha = f.alpha * 4.2;
         ng.strokeStyle = f.color;
         ng.lineWidth = f.width;
-        ng.beginPath(); ng.arc(n.x * sx, n.y * sy, f.rr * sx, f.a0, f.a0 + f.span); ng.stroke();
+        ng.beginPath(); ng.arc(nx(n.x), ny(n.y), f.rr * sx, f.a0, f.a0 + f.span); ng.stroke();
+      }
+      // Extra hair-thin filaments, finer than the data ones, so the cloud
+      // has visible thread structure at screenshot size.
+      for (let k = 0; k < 2; k++) {
+        const a0 = detailRng() * Math.PI * 2;
+        ng.globalAlpha = range(detailRng, 0.05, 0.11) * 4.2;
+        ng.strokeStyle = n.color;
+        ng.lineWidth = range(detailRng, 0.8, 1.8);
+        ng.beginPath(); ng.arc(nx(n.x), ny(n.y), range(detailRng, 0.25, 0.8) * n.r * sx, a0, a0 + range(detailRng, 0.7, 1.8)); ng.stroke();
       }
     }
     ng.globalAlpha = 1;
@@ -348,10 +437,33 @@ export class Renderer {
     sc.beginPath();
     sc.moveTo(0, -22); sc.lineTo(13, 12); sc.lineTo(6, 8); sc.lineTo(0, 12); sc.lineTo(-6, 8); sc.lineTo(-13, 12);
     sc.closePath(); sc.fill(); sc.stroke();
-    sc.strokeStyle = 'rgba(42,58,94,0.5)';
+    // Panel lines: a centre spine, wing seams and cross seams, so the
+    // hull reads as built plates, not one smooth shape.
+    sc.strokeStyle = 'rgba(42,58,94,0.55)';
     sc.lineWidth = 1;
+    sc.beginPath(); sc.moveTo(0, -20); sc.lineTo(0, 11); sc.stroke();
     sc.beginPath(); sc.moveTo(-8, -3); sc.lineTo(8, -3); sc.stroke();
     sc.beginPath(); sc.moveTo(-6, 5); sc.lineTo(6, 5); sc.stroke();
+    sc.beginPath(); sc.moveTo(-11, 8); sc.lineTo(-4, 2); sc.stroke();
+    sc.beginPath(); sc.moveTo(11, 8); sc.lineTo(4, 2); sc.stroke();
+    // Rivets along the hull edge.
+    sc.fillStyle = 'rgba(42,58,94,0.6)';
+    for (const [rx, ry] of [[-9, 6], [9, 6], [-5, -12], [5, -12], [0, -16]]) {
+      sc.beginPath(); sc.arc(rx, ry, 0.9, 0, Math.PI * 2); sc.fill();
+    }
+    // Canopy: a tinted dome with a bright glint, the pilot's window.
+    sc.fillStyle = '#1a3a5e';
+    sc.beginPath(); sc.ellipse(0, -10, 3.4, 5.2, 0, 0, Math.PI * 2); sc.fill();
+    sc.fillStyle = 'rgba(180,230,255,0.9)';
+    sc.beginPath(); sc.ellipse(-1, -12, 1.2, 2.2, -0.3, 0, Math.PI * 2); sc.fill();
+    // Engine nozzles: two dark rings at the stern.
+    sc.strokeStyle = '#1e2c4a';
+    sc.lineWidth = 1.5;
+    sc.beginPath(); sc.arc(-8, 11, 2.6, 0, Math.PI * 2); sc.stroke();
+    sc.beginPath(); sc.arc(8, 11, 2.6, 0, Math.PI * 2); sc.stroke();
+    sc.fillStyle = '#0e1830';
+    sc.beginPath(); sc.arc(-8, 11, 1.4, 0, Math.PI * 2); sc.fill();
+    sc.beginPath(); sc.arc(8, 11, 1.4, 0, Math.PI * 2); sc.fill();
     sc.strokeStyle = 'rgba(255,255,255,0.85)';
     sc.lineWidth = 1.5;
     sc.beginPath(); sc.moveTo(0, -22); sc.lineTo(4, -11); sc.stroke();
@@ -367,12 +479,15 @@ export class Renderer {
     this.shipBank = 0;
   }
 
-  // One star: two tiers of corona glow, a gradient core (bright centre
+  // One star: three tiers of corona glow, a gradient core (bright centre
   // fading out) and cross-flare rays plus diagonal diffraction spikes.
   // A solid disc reads as a flat blob at a frame edge; a corona with rays
   // reads as a star.
   drawStar(ctx, x, y, r, glowSprite, glowSize, coreColor, midColor, time) {
-    // Wide faint corona first, then the main glow.
+    // Three corona tiers: an outer whisper, a wide faint halo, then the
+    // main glow — layered light, the way a real star's atmosphere reads.
+    ctx.globalAlpha = 0.16;
+    ctx.drawImage(glowSprite, x - glowSize * 1.1, y - glowSize * 1.1, glowSize * 2.2, glowSize * 2.2);
     ctx.globalAlpha = 0.45;
     ctx.drawImage(glowSprite, x - glowSize * 0.72, y - glowSize * 0.72, glowSize * 1.45, glowSize * 1.45);
     ctx.globalAlpha = 1;
@@ -405,9 +520,12 @@ export class Renderer {
   draw(ctx, v) {
     const { system, ship, camera, time } = v;
     const camX = camera.x - VIEW_W / 2, camY = camera.y - VIEW_H / 2;
-    // Sky + nebula wash.
+    // Sky + nebula wash. The wash canvas spans NEBULA_EXTENT at quarter
+    // scale, drawn so its world origin lands at the parallax-shifted
+    // screen position — the wash therefore covers the whole screen at any
+    // camera position, with correct 0.25 parallax throughout.
     ctx.drawImage(this.sky, 0, 0, VIEW_W, VIEW_H);
-    ctx.drawImage(this.nebula, -camX * 0.25, -camY * 0.25, WORLD_W * 0.25, WORLD_H * 0.25);
+    ctx.drawImage(this.nebula, NEBULA_EXTENT.x0 * NEBULA_EXTENT.scale - camX * NEBULA_EXTENT.scale, NEBULA_EXTENT.y0 * NEBULA_EXTENT.scale - camY * NEBULA_EXTENT.scale, this.nebula.width, this.nebula.height);
     // Stars (parallax by layer, twinkle by time). Each star carries its
     // own colour and brightness from the world data, so the field reads
     // as a real sky: blue-white, white, yellow-white, orange — never a
@@ -488,19 +606,29 @@ export class Renderer {
         const sx = Math.cos(sunA), sy = Math.sin(sunA);
         ctx.save();
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.clip();
+        // Terminator: a soft multi-stop falloff, so the day/night line
+        // reads as scattered light, not a hard painted edge.
         const term = ctx.createLinearGradient(p.x - sx * p.r, p.y - sy * p.r, p.x + sx * p.r, p.y + sy * p.r);
         term.addColorStop(0, 'rgba(2,3,10,0)');
-        term.addColorStop(0.55, 'rgba(2,3,10,0.10)');
+        term.addColorStop(0.35, 'rgba(2,3,10,0.05)');
+        term.addColorStop(0.62, 'rgba(2,3,10,0.22)');
+        term.addColorStop(0.85, 'rgba(2,3,10,0.45)');
         term.addColorStop(1, 'rgba(2,3,10,0.58)');
         ctx.fillStyle = term;
         ctx.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
         ctx.restore();
-        // Atmosphere glow on the sun side.
+        // Atmosphere glow on the sun side: a tight bright layer plus a
+        // wider faint halo, the way real air scatters sunlight.
         const ag = ctx.createRadialGradient(p.x + sx * p.r * 0.55, p.y + sy * p.r * 0.55, p.r * 0.2, p.x + sx * p.r * 0.55, p.y + sy * p.r * 0.55, p.r * 1.05);
         ag.addColorStop(0, p.atmo + '2e');
         ag.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = ag;
         ctx.beginPath(); ctx.arc(p.x + sx * p.r * 0.55, p.y + sy * p.r * 0.55, p.r * 1.05, 0, Math.PI * 2); ctx.fill();
+        const ag2 = ctx.createRadialGradient(p.x + sx * p.r * 0.4, p.y + sy * p.r * 0.4, p.r * 0.5, p.x + sx * p.r * 0.4, p.y + sy * p.r * 0.4, p.r * 1.35);
+        ag2.addColorStop(0, p.atmo + '14');
+        ag2.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = ag2;
+        ctx.beginPath(); ctx.arc(p.x + sx * p.r * 0.4, p.y + sy * p.r * 0.4, p.r * 1.35, 0, Math.PI * 2); ctx.fill();
         // Bright limb arc facing the star.
         ctx.strokeStyle = p.atmo;
         ctx.globalAlpha = 0.85;
