@@ -98,7 +98,7 @@ export class Game {
       const a = Math.random() * Math.PI * 2;
       const d = 20 + Math.random() * 60;
       this.particles.push({
-        x: x + Math.cos(a) * d, y: y + Math.sin(a) * d,
+        x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, ox: x, oy: y,
         t: this.time, life: 0.9 + Math.random() * 0.5, color, size,
       });
     }
@@ -176,10 +176,15 @@ export class Game {
     this.comets = this.comets.filter((c) => c.x > -400 && c.x < 7600 && c.y > -400 && c.y < 7600);
 
     if (this.mode === 'attract') {
-      this.autopilot(this.time);
-      // Keep the ship inside the world while the autopilot flies.
-      this.ship.x += this.ship.vx * dt;
-      this.ship.y += this.ship.vy * dt;
+      // Screenshot scenes freeze the staged pose (like the play shot):
+      // the cover composition must survive browser settle time instead
+      // of the autopilot carrying the planet out of frame. Pulses,
+      // scanning, comets and flame still animate around the pose.
+      if (!this.shot) {
+        this.autopilot(this.time);
+        this.ship.x += this.ship.vx * dt;
+        this.ship.y += this.ship.vy * dt;
+      }
       const sp = Math.hypot(this.ship.vx, this.ship.vy);
       if (sp > 300) { this.ship.vx *= 300 / sp; this.ship.vy *= 300 / sp; }
       this.ship.trail.push({ x: this.ship.x, y: this.ship.y, a: this.ship.thrusting ? 1 : 0.25 });
