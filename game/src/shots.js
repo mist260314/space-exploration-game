@@ -17,14 +17,37 @@ export function applyShot(game, shot, seed) {
     g.setSystem(0, seed);
     g.mode = 'attract';
     g.time = 6.5;
-    g.autopilot(6.5);
+    // Staged cover composition (ship is screen-centre, camera on ship):
+    // the ringed giant fills the right half (centre ~930,300, disc fully
+    // in frame), the ship rides its lower-left limb, and the relic being
+    // scanned sits lower-left with the scan tether linking them. The
+    // pose is frozen in shot mode, so it holds for any capture timing.
+    const giant = g.system.planets[0];
+    g.ship.x = giant.x - 290;
+    g.ship.y = giant.y + 60;
+    g.ship.angle = -0.45;
+    g.ship.vx = 170; g.ship.vy = -80;
+    g.ship.thrusting = true;
+    g.ship.trail = [];
+    for (let i = 12; i >= 0; i--) {
+      g.ship.trail.push({ x: g.ship.x - Math.cos(g.ship.angle) * i * 9, y: g.ship.y - Math.sin(g.ship.angle) * i * 9, a: 1 });
+    }
+    g.camera.x = g.ship.x; g.camera.y = g.ship.y;
+    const relic = g.system.anomalies.find((a) => a.kind === 'relic');
+    relic.x = g.ship.x - 310; relic.y = g.ship.y + 160;
+    relic.progress = 45;
+    // Pin every anomaly so none drifts into the frame over the HUD; the
+    // monolith's natural spot lands on the log panel, so park it off-frame.
+    for (const a of g.system.anomalies) a.orbit = null;
+    const monolith = g.system.anomalies.find((a) => a.kind === 'monolith');
+    monolith.x = g.ship.x + 900; monolith.y = g.ship.y - 700;
     g.firePulse(true);
-    g.system.anomalies[0].progress = 62;
-    // A comet streaking across the upper sky, in frame from the start.
-    g.comets.push({ x: g.ship.x + 430, y: g.ship.y - 250, vx: -COMET_SPEED, vy: COMET_SPEED * 0.28, color: '#a8e8ff', sampled: false, at: 0 });
+    // A comet streaking across the upper sky, in frame from the start
+    // and still in frame after a couple of seconds of settle.
+    g.comets.push({ x: g.ship.x + 180, y: g.ship.y - 280, vx: -COMET_SPEED, vy: COMET_SPEED * 0.28, color: '#a8e8ff', sampled: false, at: 0 });
     g.cometNext = 1;
     g.log.push('06:12  ANCIENT RELIC detected in the ring');
-    g.log.push('06:14  Scan pulse away — 62% and climbing');
+    g.log.push('06:14  Scan tether locked — 45% and climbing');
   } else if (shot === 'play') {
     g.setSystem(1, seed);
     g.mode = 'play';
@@ -55,7 +78,7 @@ export function applyShot(game, shot, seed) {
     a1.x = g.ship.x + 380; a1.y = g.ship.y + 100; a1.orbit = null;
     const wreck = g.system.anomalies.find((a) => a.kind === 'wreck');
     if (wreck && wreck !== a1) {
-      wreck.x = g.ship.x + 300; wreck.y = g.ship.y - 210; wreck.orbit = null;
+      wreck.x = g.ship.x + 455; wreck.y = g.ship.y - 95; wreck.orbit = null;
     }
     // Pin every anomaly: an orbiting one (the signal rides a 3514-radius
     // orbit at 0.037 rad/s) drifts hundreds of px during the browser's
@@ -65,12 +88,19 @@ export function applyShot(game, shot, seed) {
     // Asteroids big and bright enough to read as rock on black: the old
     // r 12-25 / shade 0.8 stones were dark grey on a black sky and
     // vanished. These are larger and lit (shade 1.5 -> rgb ~165,150,142).
-    for (let i = 0; i < 8; i++) {
+    // Scattered, not arced: a neat diagonal row of grey polygons read as
+    // a UI element. Varied spots/sizes in the empty lower-right and
+    // upper-middle, clear of the log panel and minimap.
+    const stagedRocks = [
+      [210, 250, 24], [350, 205, 17], [500, 120, 28], [120, 305, 15],
+      [-430, 265, 20], [80, -300, 16], [-150, -300, 14], [430, 290, 13],
+    ];
+    stagedRocks.forEach(([dx, dy, r], i) => {
       g.system.asteroids.push({
-        x: g.ship.x + 180 + i * 55, y: g.ship.y - 240 + ((i * 67) % 420),
-        r: 20 + ((i * 13) % 16), rot: i * 0.7, spin: 0.2, drift: 0, shade: 1.5,
+        x: g.ship.x + dx, y: g.ship.y + dy,
+        r, rot: i * 0.7, spin: 0.2, drift: 0, shade: 1.35,
       });
-    }
+    });
     // A live scan chain shows in the HUD (chain x2, +25%).
     g.chain = 2;
     g.chainAt = g.time;
@@ -131,13 +161,13 @@ export function applyShot(game, shot, seed) {
     const fwColors = ['#ffd95c', '#8affc9', '#4fd8ff', '#ff8ab0', '#c28aff'];
     for (const c of fwCenters) {
       const wx = g.camera.x + (c.sx - 640), wy = g.camera.y + (c.sy - 360);
-      for (let i = 0; i < 26; i++) {
-        const a = (i / 26) * Math.PI * 2;
-        const d = 12 + ((i * 37) % 60);
+      for (let i = 0; i < 42; i++) {
+        const a = (i / 42) * Math.PI * 2;
+        const d = 26 + ((i * 37) % 78);
         g.particles.push({
-          x: wx + Math.cos(a) * d, y: wy + Math.sin(a) * d,
+          x: wx + Math.cos(a) * d, y: wy + Math.sin(a) * d, ox: wx, oy: wy,
           t: g.time, life: 8, color: fwColors[i % fwColors.length],
-          size: 13 + ((i * 7) % 8),
+          size: 6 + ((i * 7) % 6),
         });
       }
     }
