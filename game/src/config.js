@@ -55,12 +55,12 @@ export const MISSION_TIME = 480; // seconds of mission clock for the whole run
 export const SYSTEMS = [
   {
     id: 1, name: 'AURELIA', sub: 'Ringed Gas Giant',
-    sky: ['#070b1e', '#0d1533', '#14224d'],
+    sky: ['#0a1230', '#14245c', '#1d3578'],
     nebula: ['#1c6dd9', '#2bb3ff', '#7a5cff', '#ff9d5c'],
     star: '#ffd9a0', starCore: '#fff3d6',
     accent: '#4fd8ff', accent2: '#ffb347',
     planets: [
-      { kind: 'gas', r: 300, ring: true, bands: ['#f7d774', '#a83c0e', '#f9e7ac', '#7a3408', '#e8862e', '#c97e1e', '#f2c14e', '#8a4a12'], atmo: '#ffcf8a' },
+      { kind: 'gas', r: 300, ring: true, bands: ['#ffe9a8', '#e86a2e', '#fff3c9', '#b84a12', '#f7c948', '#d97b2e', '#ffe1a0', '#9c4a16'], atmo: '#ffcf8a' },
       { kind: 'rock', r: 120, bands: ['#7d6a5f', '#5d4f45', '#9a8578'], atmo: '#c9a98f' },
       { kind: 'ice', r: 95, bands: ['#bfe3ff', '#8fc3e8', '#e8f6ff'], atmo: '#a8d8ff' },
     ],
@@ -83,7 +83,7 @@ export const SYSTEMS = [
   },
   {
     id: 3, name: 'THALEA', sub: 'Shattered Ringworld',
-    sky: ['#04120e', '#0a241c', '#123528'],
+    sky: ['#06231a', '#0d3a2a', '#17503a'],
     nebula: ['#2effb8', '#7a5cff', '#b8ff5c', '#2ec8ff'],
     star: '#a8ffd9', starCore: '#eafff3',
     accent: '#3dffb0', accent2: '#b8ff5c',
@@ -97,7 +97,7 @@ export const SYSTEMS = [
   },
   {
     id: 4, name: 'HELIODOR', sub: 'Twin Suns',
-    sky: ['#120a04', '#241a08', '#3d2c10'],
+    sky: ['#1d1206', '#38240c', '#5c3d14'],
     nebula: ['#ffd95c', '#ff8a3d', '#ff5c8a', '#8a5cff'],
     star: '#ffe9a0', starCore: '#fffbe8',
     accent: '#ffd95c', accent2: '#ff5c8a',
