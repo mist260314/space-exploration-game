@@ -38,7 +38,7 @@ function renderPlanetSprite(p, def) {
     disk.addColorStop(0, 'rgba(255,60,20,0)');
     disk.addColorStop(0.55, 'rgba(255,140,61,0.95)');
     disk.addColorStop(0.75, 'rgba(255,220,150,0.95)');
-    disk.addColorStop(0.9, 'rgba(255,90,40,0.55)');
+    disk.addColorStop(0.9, 'rgba(255,110,45,0.75)');
     disk.addColorStop(1, 'rgba(120,20,60,0)');
     g.fillStyle = disk;
     g.beginPath(); g.arc(cx, cy, p.r * 1.05, 0, Math.PI * 2); g.fill();
@@ -88,7 +88,7 @@ function renderPlanetSprite(p, def) {
     // so the bright side reads brighter by contrast.
     g.save();
     const dimA0 = beam + Math.PI - 0.9, dimA1 = beam + Math.PI + 0.9;
-    g.fillStyle = 'rgba(8,2,16,0.30)';
+    g.fillStyle = 'rgba(8,2,16,0.16)';
     g.beginPath();
     g.arc(cx, cy, p.r * 1.05, dimA0, dimA1);
     g.arc(cx, cy, p.r * 0.55, dimA1, dimA0, true);
@@ -180,6 +180,12 @@ function renderPlanetSprite(p, def) {
     g.restore();
   }
   const bands = p.bands;
+  // Clip to the disc FIRST, then build each band path. (Clipping after
+  // building the path discards it — beginPath() for the clip circle
+  // replaces the band polygon, so every band filled the whole disc and
+  // only the last, muddiest colour survived: a flat brown planet.)
+  g.save();
+  g.beginPath(); g.arc(cx, cy, p.r, 0, Math.PI * 2); g.clip();
   for (let i = 0; i < bands.length; i++) {
     g.fillStyle = bands[i];
     const y0 = cy - p.r + (i * 2 * p.r) / bands.length;
@@ -197,11 +203,9 @@ function renderPlanetSprite(p, def) {
       g.lineTo(cx + x, yy);
     }
     g.closePath();
-    g.save();
-    g.beginPath(); g.arc(cx, cy, p.r, 0, Math.PI * 2); g.clip();
     g.fill();
-    g.restore();
   }
+  g.restore();
   // Cloud turbulence: soft light/dark streaks along the bands so the
   // surface reads as weather, not flat paint. Clipped to the disc.
   // Two passes: broad soft streaks plus fine thin filaments inside the
@@ -276,7 +280,7 @@ function renderPlanetSprite(p, def) {
     g.rotate(-0.42);
     const sh = g.createLinearGradient(0, -p.r * 0.28, 0, p.r * 0.28);
     sh.addColorStop(0, 'rgba(2,3,10,0)');
-    sh.addColorStop(0.5, 'rgba(2,3,10,0.26)');
+    sh.addColorStop(0.5, 'rgba(2,3,10,0.14)');
     sh.addColorStop(1, 'rgba(2,3,10,0)');
     g.fillStyle = sh;
     g.fillRect(-p.r * 1.2, -p.r * 0.28, p.r * 2.4, p.r * 0.56);
@@ -492,12 +496,12 @@ export class Renderer {
     ctx.drawImage(glowSprite, x - glowSize * 0.72, y - glowSize * 0.72, glowSize * 1.45, glowSize * 1.45);
     ctx.globalAlpha = 1;
     ctx.drawImage(glowSprite, x - glowSize / 2, y - glowSize / 2, glowSize, glowSize);
-    const cg = ctx.createRadialGradient(x, y, 0, x, y, r * 0.62);
+    const cg = ctx.createRadialGradient(x, y, 0, x, y, r * 0.8);
     cg.addColorStop(0, '#ffffff');
     cg.addColorStop(0.45, coreColor);
     cg.addColorStop(1, midColor);
     ctx.fillStyle = cg;
-    ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, r * 0.8, 0, Math.PI * 2); ctx.fill();
     const fl = (0.55 + 0.15 * Math.sin(time * 1.1)) * r;
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
     ctx.fillRect(x - fl * 1.2, y - 1, fl * 2.4, 2);
@@ -573,8 +577,8 @@ export class Renderer {
       const tw = this.def.twin;
       // A luminous matter bridge arcing between the two suns.
       const mx = st.x + tw.dx / 2, my = st.y + tw.dy / 2 - 90;
-      ctx.strokeStyle = 'rgba(255,220,150,0.32)';
-      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(255,220,150,0.55)';
+      ctx.lineWidth = 8;
       ctx.beginPath();
       ctx.moveTo(st.x, st.y);
       ctx.quadraticCurveTo(mx, my, st.x + tw.dx, st.y + tw.dy);
@@ -594,7 +598,10 @@ export class Renderer {
       const size = sp.canvas.width;
       ctx.save();
       ctx.translate(p.x, p.y);
-      if (p.kind === 'hole') ctx.rotate(time * 0.12);
+      // Accretion disk seen at an angle: squash the sprite vertically so
+      // it reads as a tilted disk plane (Gargantua), not a flat donut.
+      // No sprite rotation — a rotating ellipse would wobble.
+      if (p.kind === 'hole') ctx.scale(1, 0.76);
       else if (p.kind !== 'ringworld') ctx.rotate(p.rotSpeed * time);
       ctx.drawImage(sp.canvas, -size / 2, -size / 2);
       ctx.restore();
@@ -611,9 +618,9 @@ export class Renderer {
         const term = ctx.createLinearGradient(p.x - sx * p.r, p.y - sy * p.r, p.x + sx * p.r, p.y + sy * p.r);
         term.addColorStop(0, 'rgba(2,3,10,0)');
         term.addColorStop(0.35, 'rgba(2,3,10,0.05)');
-        term.addColorStop(0.62, 'rgba(2,3,10,0.22)');
-        term.addColorStop(0.85, 'rgba(2,3,10,0.45)');
-        term.addColorStop(1, 'rgba(2,3,10,0.58)');
+        term.addColorStop(0.62, 'rgba(2,3,10,0.12)');
+        term.addColorStop(0.85, 'rgba(2,3,10,0.26)');
+        term.addColorStop(1, 'rgba(2,3,10,0.38)');
         ctx.fillStyle = term;
         ctx.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
         ctx.restore();
@@ -668,8 +675,13 @@ export class Renderer {
         else ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
       }
       ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,235,210,0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, a.r * 0.92, Math.PI * 1.05, Math.PI * 1.65); ctx.stroke();
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.beginPath(); ctx.arc(-a.r * 0.2, -a.r * 0.15, a.r * 0.35, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.beginPath(); ctx.arc(a.r * 0.25, a.r * 0.2, a.r * 0.22, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
@@ -710,9 +722,9 @@ export class Renderer {
       const ax = a.x, ay = a.y + bob;
       if (ax < camX - 200 || ax > camX + VIEW_W + 200 || ay < camY - 200 || ay > camY + VIEW_H + 200) continue;
       if (!a.done) {
-        const glowR = 70 + 14 * Math.sin(time * 2 + a.pulse);
+        const glowR = 88 + 16 * Math.sin(time * 2 + a.pulse);
         const g2 = ctx.createRadialGradient(ax, ay, 0, ax, ay, glowR);
-        g2.addColorStop(0, def.color + '44');
+        g2.addColorStop(0, def.color + '66');
         g2.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g2;
         ctx.beginPath(); ctx.arc(ax, ay, glowR, 0, Math.PI * 2); ctx.fill();
@@ -720,7 +732,7 @@ export class Renderer {
         ctx.strokeStyle = def.color + '55';
         ctx.setLineDash([4, 8]);
         ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(ax, ay, 52, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(ax, ay, 58, 0, Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
       }
       // Glyph body.
@@ -730,19 +742,21 @@ export class Renderer {
       ctx.save();
       ctx.translate(ax, ay);
       ctx.rotate(a.kind === 'monolith' ? 0 : time * 0.3);
-      if (a.kind === 'monolith') ctx.fillRect(-9, -20, 18, 40);
+      if (a.kind === 'monolith') ctx.fillRect(-11, -25, 22, 50);
       else if (a.kind === 'crystals') {
-        ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(12, 0); ctx.lineTo(0, 22); ctx.lineTo(-12, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -27); ctx.lineTo(15, 0); ctx.lineTo(0, 27); ctx.lineTo(-15, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
       } else {
-        ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath(); ctx.arc(-6, -7, 5, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
       // Scan progress ring.
       if (a.progress > 0 && !a.done) {
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.arc(ax, ay, 26, -Math.PI / 2, -Math.PI / 2 + (a.progress / 100) * Math.PI * 2); ctx.stroke();
-        text(ctx, `${Math.floor(a.progress)}%`, ax, ay - 36, '700 13px "Segoe UI", system-ui, sans-serif', '#ffffff', 'center');
+        ctx.beginPath(); ctx.arc(ax, ay, 31, -Math.PI / 2, -Math.PI / 2 + (a.progress / 100) * Math.PI * 2); ctx.stroke();
+        text(ctx, `${Math.floor(a.progress)}%`, ax, ay - 42, '700 13px "Segoe UI", system-ui, sans-serif', '#ffffff', 'center');
       }
       // Label — clamped to the visible frame so a long label never runs
       // off the edge (the cover shot used to clip "CRYSTAL FIELD").
@@ -783,6 +797,41 @@ export class Renderer {
       ctx.fillStyle = 'rgba(4,8,20,0.5)';
       ctx.fillRect(labelX - labelW / 2 - 7, labelY - 13, labelW + 14, 18);
       text(ctx, label, labelX, labelY, labelFont, a.done ? 'rgba(160,200,160,0.9)' : def.color, 'center');
+    }
+
+    // Scan tether: while an anomaly is mid-scan, a crackling energy arc
+    // links ship to target — the scanning mechanic made visible, and the
+    // chain multiplier turns it gold. Jitter is a pure function of time
+    // and segment index, so screenshots reproduce exactly.
+    if (!ship.dead) {
+      for (const a of system.anomalies) {
+        if (a.done || a.progress <= 0) continue;
+        const dist = Math.hypot(a.x - ship.x, a.y - ship.y);
+        if (dist > 640) continue;
+        const gold = v.chain >= 2 && time - v.chainAt < 25;
+        const segs = 14;
+        for (const [w, style] of [[5, gold ? 'rgba(255,190,60,0.35)' : 'rgba(80,200,255,0.35)'], [2, gold ? 'rgba(255,230,160,0.95)' : 'rgba(190,240,255,0.95)']]) {
+          ctx.strokeStyle = style;
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          for (let i = 0; i <= segs; i++) {
+            const t = i / segs;
+            const px = ship.x + (a.x - ship.x) * t;
+            const py = ship.y + (a.y - ship.y) * t;
+            const off = (i === 0 || i === segs) ? 0 : Math.sin(time * 22 + i * 2.7 + a.pulse) * 9 * Math.sin(t * Math.PI);
+            const nx = -(a.y - ship.y) / (dist || 1), ny = (a.x - ship.x) / (dist || 1);
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px + nx * off, py + ny * off);
+          }
+          ctx.stroke();
+        }
+        // Energy nodes travelling along the tether toward the ship.
+        for (let k = 0; k < 3; k++) {
+          const t = (time * 0.7 + k / 3) % 1;
+          const px = a.x + (ship.x - a.x) * t, py = a.y + (ship.y - a.y) * t;
+          ctx.fillStyle = gold ? '#ffe9a0' : '#b8f4ff';
+          ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
     }
 
     // Comets: bright head, long fading tail along the flight path.
@@ -831,14 +880,28 @@ export class Renderer {
       ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.92, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // Particles (sparks, discovery bursts, celebration fireworks).
+    // Particles (sparks, discovery bursts, celebration fireworks): a
+    // streak back toward the burst origin plus a glowing round core —
+    // square confetti blocks read as a rendering bug, streaks read as
+    // fireworks.
     for (const pt of v.particles) {
       const life = 1 - (time - pt.t) / pt.life;
       if (life <= 0) continue;
+      const s = pt.size || 4;
+      if (pt.ox !== undefined) {
+        ctx.globalAlpha = life * 0.55;
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = Math.max(1.5, s * 0.32);
+        ctx.beginPath();
+        ctx.moveTo(pt.ox + (pt.x - pt.ox) * 0.55, pt.oy + (pt.y - pt.oy) * 0.55);
+        ctx.lineTo(pt.x, pt.y);
+        ctx.stroke();
+      }
       ctx.globalAlpha = life;
       ctx.fillStyle = pt.color;
-      const s = pt.size || 4;
-      ctx.fillRect(pt.x - s / 2, pt.y - s / 2, s, s);
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, s * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, s * 0.22, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
 
@@ -893,12 +956,12 @@ export class Renderer {
       ctx.transform(1 - Math.abs(this.shipBank) * 0.2, 0, this.shipBank * 0.6, 1, 0, 0);
       if (ship.invuln > 0 && Math.floor(time * 12) % 2 === 0) ctx.globalAlpha = 0.35;
       // Soft white halo so the ship reads against bright disks and pale planets.
-      const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 44);
+      const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 58);
       halo.addColorStop(0, 'rgba(255,255,255,0.28)');
       halo.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = halo;
-      ctx.beginPath(); ctx.arc(0, 0, 44, 0, Math.PI * 2); ctx.fill();
-      ctx.drawImage(this.shipSprite, -36, -36);
+      ctx.beginPath(); ctx.arc(0, 0, 58, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(this.shipSprite, -50, -50, 100, 100);
       ctx.restore();
       ctx.globalAlpha = 1;
     }
@@ -910,8 +973,8 @@ export class Renderer {
       const near = system.planets.some((p) => Math.hypot(ship.x - p.x, ship.y - p.y) < p.r * 3.2);
       if (near) {
         const gx = { x: ship.x, y: ship.y, vx: ship.vx, vy: ship.vy };
-        ctx.strokeStyle = 'rgba(122,232,255,0.55)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(122,232,255,0.85)';
+        ctx.lineWidth = 3;
         ctx.setLineDash([6, 8]);
         ctx.beginPath();
         ctx.moveTo(gx.x, gx.y);
@@ -937,7 +1000,7 @@ export class Renderer {
     const def = this.def;
     // Top-left: watermark title + system name + objective.
     ctx.globalAlpha = 0.92;
-    text(ctx, 'STELLAR DRIFT', 22, 36, '800 26px "Segoe UI", system-ui, sans-serif', '#eaf2ff');
+    text(ctx, 'STELLAR DRIFT', 22, 38, '800 30px "Segoe UI", system-ui, sans-serif', '#eaf2ff');
     text(ctx, `SYSTEM ${system.index + 1} · ${system.def.name} — ${system.def.sub}`, 22, 56, '600 13px "Segoe UI", system-ui, sans-serif', def.accent);
     const remaining = system.anomalies.filter((a) => !a.done).length;
     const obj = v.mode === 'complete' ? 'MISSION COMPLETE' :
@@ -987,7 +1050,7 @@ export class Renderer {
     // fuel/minimap panels. (In map mode the chart overlay is drawn over
     // the HUD, so the panel is hidden there — harmless.)
     const logPanelH = 50 + (logRows.length - 1) * 20;
-    ctx.fillStyle = 'rgba(6,10,24,0.62)';
+    ctx.fillStyle = 'rgba(6,10,24,0.5)';
     ctx.fillRect(lx - 400, ly - 12, 406, logPanelH);
     ctx.strokeStyle = 'rgba(160,190,255,0.3)';
     ctx.lineWidth = 1;
@@ -1047,15 +1110,16 @@ export class Renderer {
       text(ctx, 'PRESS R TO FLY AGAIN', VIEW_W / 2, VIEW_H / 2 + 48, '700 16px "Segoe UI", system-ui, sans-serif', '#ffd95c', 'center');
     }
     if (v.mode === 'complete') {
-      ctx.fillStyle = 'rgba(4,8,18,0.42)';
+      ctx.fillStyle = 'rgba(4,8,18,0.18)';
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-      // Frosted panel behind the stats so the text sits on a finished
-      // surface, not bare space.
-      ctx.fillStyle = 'rgba(4,10,22,0.78)';
-      ctx.fillRect(VIEW_W / 2 - 430, VIEW_H / 2 - 112, 860, 236);
-      ctx.strokeStyle = 'rgba(140,255,200,0.6)';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(VIEW_W / 2 - 430, VIEW_H / 2 - 112, 860, 236);
+      // Compact translucent panel: the twin suns and fireworks are the
+      // picture, the stats just sit on glass over them — an opaque slab
+      // covering most of the frame hides the finale it celebrates.
+      ctx.fillStyle = 'rgba(4,10,22,0.55)';
+      ctx.fillRect(VIEW_W / 2 - 380, VIEW_H / 2 - 104, 760, 220);
+      ctx.strokeStyle = 'rgba(140,255,200,0.75)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(VIEW_W / 2 - 380, VIEW_H / 2 - 104, 760, 220);
       text(ctx, 'ALL FOUR SYSTEMS MAPPED', VIEW_W / 2, VIEW_H / 2 - 70, '800 40px "Segoe UI", system-ui, sans-serif', '#8affc9', 'center');
       text(ctx, 'The archive is complete. Humanity knows what sleeps between the stars.', VIEW_W / 2, VIEW_H / 2 - 28, '600 17px "Segoe UI", system-ui, sans-serif', '#eaf2ff', 'center');
       text(ctx, `FINAL SCORE  ${v.score.toLocaleString('en-US')}`, VIEW_W / 2, VIEW_H / 2 + 22, '800 26px "Segoe UI", system-ui, sans-serif', '#ffd95c', 'center');
@@ -1078,15 +1142,41 @@ export class Renderer {
     // Full-screen star chart: four systems as nodes on a route, with the
     // current one highlighted and the rest previewed by colour. The veil
     // is light enough that the ringworld still shows through behind it.
-    ctx.fillStyle = 'rgba(3,5,14,0.66)';
+    ctx.fillStyle = 'rgba(3,5,14,0.4)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    text(ctx, 'STAR CHART — THE HELIODOR ROUTE', VIEW_W / 2, 84, '800 26px "Segoe UI", system-ui, sans-serif', '#eaf2ff', 'center');
+    // Constellation backdrop: deterministic star points + faint links, so
+    // the chart's empty sky still reads as a chart.
+    ctx.fillStyle = 'rgba(220,240,255,0.8)';
+    const chartPts = [];
+    for (let i = 0; i < 90; i++) {
+      const px = (i * 197 + 61) % VIEW_W, py = (i * 131 + 37) % VIEW_H;
+      chartPts.push([px, py]);
+      ctx.globalAlpha = 0.25 + ((i * 29) % 10) / 14;
+      ctx.beginPath(); ctx.arc(px, py, 1 + (i % 3) * 0.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 0.16;
+    ctx.strokeStyle = '#9fd8ff';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i + 7 < chartPts.length; i += 7) {
+      ctx.moveTo(chartPts[i][0], chartPts[i][1]);
+      ctx.lineTo(chartPts[i + 7][0], chartPts[i + 7][1]);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    text(ctx, 'STAR CHART — THE HELIODOR ROUTE', VIEW_W / 2, 84, '800 32px "Segoe UI", system-ui, sans-serif', '#eaf2ff', 'center');
     text(ctx, 'Four systems. One archive. M closes the chart.', VIEW_W / 2, 112, '600 14px "Segoe UI", system-ui, sans-serif', '#c9d8ff', 'center');
     const nodes = [
       { x: 220, y: 360 }, { x: 480, y: 280 }, { x: 760, y: 400 }, { x: 1060, y: 300 },
     ];
-    ctx.strokeStyle = 'rgba(160,190,255,0.5)';
-    ctx.lineWidth = 2;
+    // Route glow under the dashed line.
+    ctx.strokeStyle = 'rgba(90,200,255,0.28)';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    nodes.forEach((n, i) => { if (i === 0) ctx.moveTo(n.x, n.y); else ctx.lineTo(n.x, n.y); });
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(190,230,255,0.9)';
+    ctx.lineWidth = 3;
     ctx.setLineDash([8, 8]);
     ctx.lineDashOffset = -v.time * 12;
     ctx.beginPath();
@@ -1099,21 +1189,57 @@ export class Renderer {
       const done = i < v.system.index;
       const current = i === v.system.index;
       // Halo glow behind the node.
-      const halo = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, current ? 78 : 58);
-      halo.addColorStop(0, s.accent + '44');
+      const halo = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, current ? 110 : 84);
+      halo.addColorStop(0, s.accent + '66');
       halo.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo;
-      ctx.beginPath(); ctx.arc(n.x, n.y, current ? 78 : 58, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = s.accent;
-      ctx.globalAlpha = done ? 0.45 : 1;
-      ctx.beginPath(); ctx.arc(n.x, n.y, current ? 34 : 24, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(n.x, n.y, current ? 110 : 84, 0, Math.PI * 2); ctx.fill();
+      // Miniature of each system inside its node — ringed giant, black
+      // hole, ringworld arc, twin suns — so the chart previews four
+      // different wonders instead of four coloured dots.
+      const R = current ? 44 : 33;
+      ctx.globalAlpha = done ? 0.75 : 1;
+      const body = ctx.createRadialGradient(n.x - R * 0.35, n.y - R * 0.35, R * 0.1, n.x, n.y, R);
+      body.addColorStop(0, '#ffffff');
+      body.addColorStop(0.35, s.accent);
+      body.addColorStop(1, s.accent2);
+      ctx.fillStyle = body;
+      ctx.beginPath(); ctx.arc(n.x, n.y, R, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.translate(n.x, n.y);
+      if (i === 0) { // ringed gas giant
+        ctx.rotate(-0.42);
+        ctx.strokeStyle = 'rgba(255,230,170,0.95)';
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.ellipse(0, 0, R * 1.55, R * 0.38, 0, 0, Math.PI); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,230,170,0.45)';
+        ctx.beginPath(); ctx.ellipse(0, 0, R * 1.55, R * 0.38, 0, Math.PI, Math.PI * 2); ctx.stroke();
+      } else if (i === 1) { // black hole shadow
+        ctx.fillStyle = '#050208';
+        ctx.beginPath(); ctx.ellipse(0, 0, R * 0.58, R * 0.44, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,225,175,0.95)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(0, 0, R * 0.62, R * 0.48, 0, 0, Math.PI * 2); ctx.stroke();
+      } else if (i === 2) { // shattered ringworld arc
+        ctx.strokeStyle = 'rgba(220,255,235,0.9)';
+        ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.arc(0, 0, R * 1.28, Math.PI * 0.15, Math.PI * 1.42); ctx.stroke();
+      } else { // twin suns
+        ctx.fillStyle = '#fff6dd';
+        ctx.beginPath(); ctx.arc(R * 0.95, -R * 0.55, R * 0.42, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,230,170,0.8)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(R * 0.5, -R * 0.75, R * 0.95, -R * 0.55); ctx.stroke();
+      }
+      ctx.restore();
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = current ? '#ffffff' : 'rgba(255,255,255,0.4)';
-      ctx.lineWidth = current ? 3 : 1.5;
-      ctx.beginPath(); ctx.arc(n.x, n.y, current ? 42 : 30, 0, Math.PI * 2); ctx.stroke();
-      text(ctx, s.name, n.x, n.y + 66, '800 15px "Segoe UI", system-ui, sans-serif', current ? '#ffffff' : '#c9d8ff', 'center');
-      text(ctx, s.sub, n.x, n.y + 86, '600 12px "Segoe UI", system-ui, sans-serif', '#9fb4d8', 'center');
-      text(ctx, done ? '✓ MAPPED' : current ? '◉ YOU ARE HERE' : '○ UNCHARTED', n.x, n.y + 106, '700 12px "Segoe UI", system-ui, sans-serif', done ? '#8affc9' : current ? s.accent : '#8a9ab8', 'center');
+      ctx.strokeStyle = current ? '#ffffff' : 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = current ? 3.5 : 2;
+      ctx.beginPath(); ctx.arc(n.x, n.y, R + 9, 0, Math.PI * 2); ctx.stroke();
+      text(ctx, s.name, n.x, n.y + 78, '800 18px "Segoe UI", system-ui, sans-serif', current ? '#ffffff' : '#c9d8ff', 'center');
+      text(ctx, s.sub, n.x, n.y + 100, '600 13px "Segoe UI", system-ui, sans-serif', '#9fb4d8', 'center');
+      text(ctx, done ? '✓ MAPPED' : current ? '◉ YOU ARE HERE' : '○ UNCHARTED', n.x, n.y + 122, '700 13px "Segoe UI", system-ui, sans-serif', done ? '#8affc9' : current ? s.accent : '#8a9ab8', 'center');
     });
     // Blurb of the current system.
     text(ctx, `“${v.system.def.blurb}”`, VIEW_W / 2, 560, 'italic 600 16px "Segoe UI", system-ui, sans-serif', '#ffd95c', 'center');
